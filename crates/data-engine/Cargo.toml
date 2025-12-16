@@ -1,0 +1,43 @@
+[package]
+name = "data-engine"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Shared workspace crates
+eventindex-shared = { path = "../shared" }
+
+# Core async runtime
+tokio.workspace = true
+async-trait.workspace = true
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+bincode.workspace = true
+rkyv.workspace = true
+
+# Storage
+sled.workspace = true
+
+# Analytics export
+parquet.workspace = true
+duckdb.workspace = true
+arrow-array = "53.0"
+arrow-schema = "53.0"
+tempfile = "3.10"
+
+# Error handling
+anyhow.workspace = true
+thiserror.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Utilities
+uuid.workspace = true
+chrono.workspace = true
+hex.workspace = true

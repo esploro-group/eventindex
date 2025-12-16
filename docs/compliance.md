@@ -15,7 +15,7 @@ EventIndex treats regulatory alignment as a first-class module. Enterprises cont
 
 ## Policy Graph Controls
 
-- **Hard Blocks:** sports, entertainment, terror, crime, assassination, mass casualty, lottery, youth-related events.
+- **Hard Blocks:** sports, entertainment, terror, crime, assassination, mass-casualty, lottery, youth-related events.
 - **Jurisdiction:** hard geofencing for unlicensed retail regions (UK/EU/CA/AU/SG retail) with per-role overrides for regulated institutions.
 - **Role Segmentation:** Tier 1 bona fide hedgers, Tier 2 liquidity providers, Tier 3 read-only observers. Routing, margin, and limits depend on tier.
 - **MNPI Attestations:** Users sign MNPI statements for every event. Violations trigger automatic suspensions and SOC alerts.

@@ -1,0 +1,36 @@
+[package]
+name = "eqc"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Event Qualification Committee (EQC) for surface certification workflow"
+
+[dependencies]
+# Shared workspace crates
+eventindex-shared = { path = "../shared" }
+
+# Core async runtime
+tokio.workspace = true
+async-trait.workspace = true
+
+# Storage
+sled.workspace = true
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+
+# Error handling
+anyhow.workspace = true
+thiserror.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Date/Time
+chrono.workspace = true
+
+# UUID
+uuid.workspace = true

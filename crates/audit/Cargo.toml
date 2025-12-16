@@ -1,0 +1,39 @@
+[package]
+name = "audit"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Shared workspace crates
+eventindex-shared = { path = "../shared" }
+
+# Core async runtime
+tokio.workspace = true
+async-trait.workspace = true
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+bincode.workspace = true
+
+# Error handling
+anyhow.workspace = true
+thiserror.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Date/time and IDs
+chrono.workspace = true
+uuid.workspace = true
+
+# Storage
+sled.workspace = true
+
+# Cryptography
+ed25519-dalek.workspace = true
+hex.workspace = true
+rand.workspace = true

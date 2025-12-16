@@ -1,0 +1,75 @@
+[system]
+node_id = "eventindex-node-1"
+cluster_name = "eventindex-cluster"
+bind_address = "127.0.0.1"
+api_port = 8080
+metrics_port = 9090
+health_check_interval_secs = 30
+
+[messaging]
+control_endpoint = "tcp://127.0.0.1:5555"
+market_data_endpoint = "tcp://127.0.0.1:5556"
+audit_endpoint = "tcp://127.0.0.1:5557"
+oracle_endpoint = "tcp://127.0.0.1:5558"
+connection_timeout_ms = 5000
+reconnection_interval_ms = 1000
+max_message_size = 1048576  # 1MB
+
+[storage]
+sled_path = "./data/sled"
+max_cache_size = 1073741824  # 1GB
+sync_interval_secs = 60
+snapshot_interval_secs = 3600
+parquet_export_path = "./data/exports"
+
+[crypto]
+keystore_path = "./keys"
+
+[modules.market_engine]
+tick_size = 0.01
+min_order_quantity = 1
+max_order_quantity = 1000000
+order_timeout_secs = 86400
+matching_interval_ms = 100
+
+[modules.compliance_router]
+policy_refresh_interval_secs = 300
+wasm_module_timeout_ms = 1000
+max_wasm_memory_mb = 32
+blocked_taxonomies = ["sports", "entertainment", "crime", "assassination", "mass-casualty", "lottery", "youth"]
+blocked_jurisdictions = ["UK", "EU", "CA", "AU", "SG"]
+
+[modules.oracle]
+aggregation_window_secs = 300
+min_confidence_threshold = 0.7
+dispute_window_hours = 24
+
+[modules.oracle.feed_sources]
+# Empty for now, will be populated later
+
+[modules.data_engine]
+duckdb_path = "./data/analytics.duckdb"
+parquet_batch_size = 10000
+analytics_refresh_interval_secs = 3600
+forecasting_models = ["bayesian", "ensemble"]
+
+[modules.api_gateway]
+rest_port = 8080
+grpc_port = 8081
+websocket_port = 8082
+max_connections = 1000
+rate_limit_per_minute = 1000
+cors_origins = ["*"]
+
+[modules.audit]
+batch_size = 1000
+flush_interval_secs = 60
+retention_days = 2555
+compression_enabled = true
+
+[modules.reporting]
+output_path = "./reports"
+daily_reports_enabled = true
+weekly_reports_enabled = true
+cftc_reporting_enabled = true
+export_formats = ["json", "csv"]

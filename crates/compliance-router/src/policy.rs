@@ -1,0 +1,452 @@
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use chrono::{DateTime, Utc};
+
+/// Unique identifier for policy nodes
+pub type PolicyNodeId = String;
+
+/// Jurisdiction codes (ISO 3166-1 alpha-2)
+pub type JurisdictionCode = String;
+
+/// Policy graph containing all compliance rules
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PolicyGraph {
+    /// Version of the policy graph
+    pub version: u32,
+    /// When this policy was last updated
+    pub updated_at: DateTime<Utc>,
+    /// Policy nodes in the graph
+    pub nodes: HashMap<PolicyNodeId, PolicyNode>,
+    /// Edges connecting policy nodes (for chained evaluation)
+    pub edges: Vec<PolicyEdge>,
+    /// Hard-blocked taxonomies (sports, entertainment, etc.)
+    pub blocked_taxonomies: HashSet<String>,
+    /// Jurisdiction-specific rules
+    pub jurisdiction_rules: HashMap<JurisdictionCode, JurisdictionPolicy>,
+    /// Global position limits
+    pub position_limits: PositionLimits,
+    /// MNPI configuration
+    pub mnpi_config: MNPIConfig,
+}
+
+impl Default for PolicyGraph {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PolicyGraph {
+    pub fn new() -> Self {
+        let mut graph = Self {
+            version: 1,
+            updated_at: Utc::now(),
+            nodes: HashMap::new(),
+            edges: Vec::new(),
+            blocked_taxonomies: HashSet::new(),
+            jurisdiction_rules: HashMap::new(),
+            position_limits: PositionLimits::default(),
+            mnpi_config: MNPIConfig::default(),
+        };
+
+        // Initialize default blocked taxonomies per CFTC guidance
+        graph.blocked_taxonomies.insert("sports".to_string());
+        graph.blocked_taxonomies.insert("entertainment".to_string());
+        graph.blocked_taxonomies.insert("gaming".to_string());
+        graph.blocked_taxonomies.insert("elections".to_string());
+        graph.blocked_taxonomies.insert("celebrity".to_string());
+
+        // Initialize default jurisdiction rules
+        graph.initialize_default_jurisdictions();
+
+        graph
+    }
+
+    fn initialize_default_jurisdictions(&mut self) {
+        // UK - Retail prohibited for prediction markets
+        self.jurisdiction_rules.insert(
+            "GB".to_string(),
+            JurisdictionPolicy {
+                code: "GB".to_string(),
+                name: "United Kingdom".to_string(),
+                retail_allowed: false,
+                institutional_allowed: true,
+                required_disclosures: vec![
+                    "FCA_RISK_WARNING".to_string(),
+                    "CAPITAL_AT_RISK".to_string(),
+                ],
+                blocked_surfaces: HashSet::new(),
+                max_position_multiplier: 0.5, // 50% of global limit
+            },
+        );
+
+        // EU - Similar retail restrictions
+        for code in ["DE", "FR", "IT", "ES", "NL", "BE", "AT", "IE", "PT", "FI", "SE", "DK", "PL"] {
+            self.jurisdiction_rules.insert(
+                code.to_string(),
+                JurisdictionPolicy {
+                    code: code.to_string(),
+                    name: format!("EU Member State ({})", code),
+                    retail_allowed: false,
+                    institutional_allowed: true,
+                    required_disclosures: vec![
+                        "MIFID_RISK_DISCLOSURE".to_string(),
+                        "ESMA_WARNING".to_string(),
+                    ],
+                    blocked_surfaces: HashSet::new(),
+                    max_position_multiplier: 0.5,
+                },
+            );
+        }
+
+        // Canada - Provincial variations, default conservative
+        self.jurisdiction_rules.insert(
+            "CA".to_string(),
+            JurisdictionPolicy {
+                code: "CA".to_string(),
+                name: "Canada".to_string(),
+                retail_allowed: false,
+                institutional_allowed: true,
+                required_disclosures: vec!["CSA_RISK_ACKNOWLEDGMENT".to_string()],
+                blocked_surfaces: HashSet::new(),
+                max_position_multiplier: 0.75,
+            },
+        );
+
+        // Australia - ASIC regulated
+        self.jurisdiction_rules.insert(
+            "AU".to_string(),
+            JurisdictionPolicy {
+                code: "AU".to_string(),
+                name: "Australia".to_string(),
+                retail_allowed: false,
+                institutional_allowed: true,
+                required_disclosures: vec!["ASIC_PDS_REQUIRED".to_string()],
+                blocked_surfaces: HashSet::new(),
+                max_position_multiplier: 0.5,
+            },
+        );
+
+        // Singapore - MAS regulated
+        self.jurisdiction_rules.insert(
+            "SG".to_string(),
+            JurisdictionPolicy {
+                code: "SG".to_string(),
+                name: "Singapore".to_string(),
+                retail_allowed: false,
+                institutional_allowed: true,
+                required_disclosures: vec!["MAS_RISK_DISCLOSURE".to_string()],
+                blocked_surfaces: HashSet::new(),
+                max_position_multiplier: 0.5,
+            },
+        );
+
+        // US - CFTC DCM/SEF framework (institutional hedgers)
+        self.jurisdiction_rules.insert(
+            "US".to_string(),
+            JurisdictionPolicy {
+                code: "US".to_string(),
+                name: "United States".to_string(),
+                retail_allowed: false, // Only bona fide hedgers
+                institutional_allowed: true,
+                required_disclosures: vec![
+                    "CFTC_RISK_DISCLOSURE".to_string(),
+                    "HEDGER_CERTIFICATION".to_string(),
+                ],
+                blocked_surfaces: HashSet::new(),
+                max_position_multiplier: 1.0,
+            },
+        );
+    }
+
+    /// Check if a taxonomy is blocked
+    pub fn is_taxonomy_blocked(&self, taxonomy: &str) -> bool {
+        self.blocked_taxonomies.contains(&taxonomy.to_lowercase())
+    }
+
+    /// Get jurisdiction policy
+    pub fn get_jurisdiction(&self, code: &str) -> Option<&JurisdictionPolicy> {
+        self.jurisdiction_rules.get(code)
+    }
+
+    /// Add a policy node
+    pub fn add_node(&mut self, node: PolicyNode) {
+        self.nodes.insert(node.id.clone(), node);
+        self.updated_at = Utc::now();
+        self.version += 1;
+    }
+
+    /// Add a policy edge
+    pub fn add_edge(&mut self, edge: PolicyEdge) {
+        self.edges.push(edge);
+        self.updated_at = Utc::now();
+    }
+}
+
+/// Individual policy node in the graph
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PolicyNode {
+    pub id: PolicyNodeId,
+    pub name: String,
+    pub description: String,
+    pub node_type: PolicyNodeType,
+    pub enabled: bool,
+    pub priority: u32, // Lower = higher priority
+    pub created_at: DateTime<Utc>,
+}
+
+/// Types of policy nodes
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum PolicyNodeType {
+    /// Static rule based on simple conditions
+    StaticRule(StaticRule),
+    /// WASM-based custom policy module
+    WasmModule {
+        module_bytes: Vec<u8>,
+        entry_point: String,
+    },
+    /// Rate limiting rule
+    RateLimit(RateLimitRule),
+    /// Position limit rule
+    PositionLimit(PositionLimitRule),
+    /// Time-based rule (trading hours, blackout periods)
+    TimeRule(TimeRule),
+}
+
+/// Edge connecting policy nodes
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PolicyEdge {
+    pub from: PolicyNodeId,
+    pub to: PolicyNodeId,
+    pub condition: EdgeCondition,
+}
+
+/// Condition for traversing a policy edge
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum EdgeCondition {
+    Always,
+    OnPass,
+    OnFail,
+    OnWarning,
+}
+
+/// Static rule definition
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StaticRule {
+    pub conditions: Vec<RuleCondition>,
+    pub action: RuleAction,
+    pub combine_logic: CombineLogic,
+}
+
+/// Condition within a rule
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum RuleCondition {
+    /// Check hedger tier
+    HedgerTier { allowed_tiers: Vec<String> },
+    /// Check surface type
+    SurfaceType { allowed_types: Vec<String> },
+    /// Check jurisdiction
+    Jurisdiction { allowed: Vec<String>, blocked: Vec<String> },
+    /// Check order size
+    OrderSize { min: Option<u64>, max: Option<u64> },
+    /// Check taxonomy category
+    Taxonomy { blocked: Vec<String> },
+    /// Custom field check
+    Custom { field: String, operator: String, value: String },
+}
+
+/// Action to take when rule matches
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum RuleAction {
+    Allow,
+    Block { reason: String },
+    Warn { message: String },
+    RequireAttestation { attestation_type: String },
+}
+
+/// How to combine multiple conditions
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum CombineLogic {
+    All,  // AND
+    Any,  // OR
+    None, // NOR
+}
+
+/// Rate limiting rule
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RateLimitRule {
+    pub max_requests: u32,
+    pub window_seconds: u32,
+    pub scope: RateLimitScope,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum RateLimitScope {
+    Global,
+    PerHedger,
+    PerSurface,
+    PerHedgerSurface,
+}
+
+/// Position limit rule
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PositionLimitRule {
+    pub max_position: u64,
+    pub max_notional: f64,
+    pub scope: PositionLimitScope,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum PositionLimitScope {
+    Global,
+    PerSurface,
+    PerHedger,
+    PerHedgerSurface,
+}
+
+/// Time-based rule
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimeRule {
+    pub rule_type: TimeRuleType,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum TimeRuleType {
+    TradingHours {
+        start_hour: u8,
+        end_hour: u8,
+        timezone: String,
+    },
+    BlackoutPeriod {
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+        reason: String,
+    },
+    PreEventFreeze {
+        hours_before: u32,
+    },
+}
+
+/// Jurisdiction-specific policy
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JurisdictionPolicy {
+    pub code: JurisdictionCode,
+    pub name: String,
+    pub retail_allowed: bool,
+    pub institutional_allowed: bool,
+    pub required_disclosures: Vec<String>,
+    pub blocked_surfaces: HashSet<String>,
+    pub max_position_multiplier: f64, // Multiplier on global limits
+}
+
+/// Global position limits configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PositionLimits {
+    /// Maximum position per hedger per surface (contracts)
+    pub max_position_per_surface: u64,
+    /// Maximum total position per hedger (contracts)
+    pub max_total_position: u64,
+    /// Maximum notional exposure per hedger
+    pub max_notional_exposure: f64,
+    /// Concentration limit (% of open interest)
+    pub max_concentration_pct: f64,
+}
+
+impl Default for PositionLimits {
+    fn default() -> Self {
+        Self {
+            max_position_per_surface: 10_000,
+            max_total_position: 100_000,
+            max_notional_exposure: 10_000_000.0, // $10M
+            max_concentration_pct: 25.0,         // 25% of OI
+        }
+    }
+}
+
+/// MNPI (Material Non-Public Information) configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MNPIConfig {
+    /// Require attestation before each order
+    pub require_pre_order_attestation: bool,
+    /// Attestation validity period in hours
+    pub attestation_validity_hours: u32,
+    /// Surfaces requiring enhanced MNPI checks
+    pub enhanced_surfaces: HashSet<String>,
+    /// Roles that require MNPI attestation
+    pub covered_roles: Vec<String>,
+}
+
+impl Default for MNPIConfig {
+    fn default() -> Self {
+        Self {
+            require_pre_order_attestation: true,
+            attestation_validity_hours: 24,
+            enhanced_surfaces: HashSet::new(),
+            covered_roles: vec![
+                "executive".to_string(),
+                "insider".to_string(),
+                "board_member".to_string(),
+            ],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_default_policy_graph() {
+        let graph = PolicyGraph::new();
+
+        // Check blocked taxonomies
+        assert!(graph.is_taxonomy_blocked("sports"));
+        assert!(graph.is_taxonomy_blocked("SPORTS")); // Case insensitive
+        assert!(graph.is_taxonomy_blocked("entertainment"));
+        assert!(!graph.is_taxonomy_blocked("macro"));
+
+        // Check jurisdiction rules
+        assert!(graph.get_jurisdiction("US").is_some());
+        assert!(graph.get_jurisdiction("GB").is_some());
+        assert!(graph.get_jurisdiction("XX").is_none());
+
+        let us = graph.get_jurisdiction("US").unwrap();
+        assert!(!us.retail_allowed);
+        assert!(us.institutional_allowed);
+    }
+
+    #[test]
+    fn test_jurisdiction_retail_blocks() {
+        let graph = PolicyGraph::new();
+
+        // All configured jurisdictions should block retail
+        for code in ["US", "GB", "DE", "CA", "AU", "SG"] {
+            let policy = graph.get_jurisdiction(code).unwrap();
+            assert!(!policy.retail_allowed, "Jurisdiction {} should block retail", code);
+        }
+    }
+
+    #[test]
+    fn test_add_policy_node() {
+        let mut graph = PolicyGraph::new();
+        let initial_version = graph.version;
+
+        let node = PolicyNode {
+            id: "test-node".to_string(),
+            name: "Test Node".to_string(),
+            description: "A test policy node".to_string(),
+            node_type: PolicyNodeType::StaticRule(StaticRule {
+                conditions: vec![],
+                action: RuleAction::Allow,
+                combine_logic: CombineLogic::All,
+            }),
+            enabled: true,
+            priority: 100,
+            created_at: Utc::now(),
+        };
+
+        graph.add_node(node);
+
+        assert_eq!(graph.version, initial_version + 1);
+        assert!(graph.nodes.contains_key("test-node"));
+    }
+}

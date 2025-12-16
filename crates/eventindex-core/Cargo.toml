@@ -1,0 +1,47 @@
+[package]
+name = "eventindex-core"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "eventindex"
+path = "src/main.rs"
+
+[features]
+default = ["orchestrator"]
+orchestrator = []
+market-engine = ["dep:market-engine"]
+compliance-router = ["dep:compliance-router"] 
+oracle = ["dep:oracle"]
+data-engine = ["dep:data-engine"]
+api-gateway = ["dep:api-gateway"]
+audit = ["dep:audit"]
+reporting = ["dep:reporting"]
+
+[dependencies]
+# Internal crates
+eventindex-shared = { path = "../shared" }
+market-engine = { path = "../market-engine", optional = true }
+compliance-router = { path = "../compliance-router", optional = true }
+oracle = { path = "../oracle", optional = true }
+data-engine = { path = "../data-engine", optional = true }
+api-gateway = { path = "../api-gateway", optional = true }
+audit = { path = "../audit", optional = true }
+reporting = { path = "../reporting", optional = true }
+
+# External dependencies
+tokio.workspace = true
+tokio-util.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap.workspace = true
+config.workspace = true
+toml.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+nng.workspace = true
+async-trait.workspace = true
+hex.workspace = true

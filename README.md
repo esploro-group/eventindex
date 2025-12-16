@@ -12,7 +12,7 @@ EventIndex delivers **enterprise event-risk hedging with venue-grade liquidity**
 ### Value Proposition
 
 1. **Legitimacy Layer:** Transforms enterprise forecasting into regulated event-derivatives infrastructure.
-2. **Single Binary Deployment:** SOC2/SOX friendly rollout with minimal operational complexity.
+2. **Single Binary Deployment:** SOC2/SOX-friendly rollout with minimal operational complexity.
 3. **Liquidity Confidence:** Embedded MM hooks and venue connectivity ready on day one.
 4. **Auditability:** Rkyv + Parquet + signed attestations for regulators, auditors, and boards.
 
@@ -34,9 +34,9 @@ EventIndex delivers **enterprise event-risk hedging with venue-grade liquidity**
 ────────────────┼───────────────────────
                 │
 Modules
-  • Market Engine (interval + binary ladder, MM hooks)
+  • Market Engine (interval + edge strike ladder, MM hooks)
   • Compliance Router (policy graph, wasm policies)
-  • Oracle + Resolution Layer (signed feeds, dispute ladder)
+  • Oracle Aggregation & Resolution Layer (signed feeds, dispute ladder)
   • Liquidity & Risk (quote surfaces, Kelly/Brier analytics)
   • API Gateway (REST/gRPC/WebSocket over NNG)
   • Data Engine (Parquet, DuckDB, forecasting surfaces)
@@ -70,14 +70,14 @@ Initial focus spans twelve admissible surfaces; eight are selected per launch pr
 - **Regulatory:** FDA approval windows, FAA disruption windows, EPA ruling windows, SEC effective-date windows
 - **Infrastructure/Weather:** NOAA severe-event thresholds, ISO energy outage hours, port congestion duration, semiconductor facility delay windows
 
-Each surface offers binary resolution nodes plus interval claims so hedgers can measure partial deviations (e.g., CPI surprise bands or FAA downtime ladders).
+Each surface offers edge strike resolution nodes plus interval claims so hedgers can measure partial deviations (e.g., CPI surprise bands or FAA downtime ladders).
 
 ## Compliance & Governance
 
 - **Event Qualification Committee:** enterprise risk officer, venue compliance, and an external arbitrator approve each surface
 - **Resolution Standards:** documented sources, timestamp hierarchy, and fallback rules prior to listing
 - **MNPI & Conflicts:** signed attestations from hedgers; policy graph enforces jurisdictional and role-based access, auto-rejecting prohibited categories (sports, crime, war, juvenile, entertainment)
-- **Geofencing:** hard blocks for unlicensed retail regions; approval routing ensures only venue-approved venues interact with external liquidity providers
+- **Geofencing:** hard blocks for unlicensed retail regions (UK/EU/CA/AU/SG retail); approval routing ensures only venue-approved venues interact with external liquidity providers
 
 See `docs/compliance.md` for deeper process maps.
 

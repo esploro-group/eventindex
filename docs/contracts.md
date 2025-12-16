@@ -1,6 +1,6 @@
 # Contract Surfaces & Templates
 
-EventIndex constrains every market to economically justified surfaces that map directly to enterprise exposures. Each surface can be deployed internally or routed to the venue once compliance approves.
+EventIndex constrains every surface to economically justified contracts that map directly to enterprise exposures. Each surface can be deployed internally or routed to the venue once compliance approves.
 
 ## Surface Families
 
@@ -34,13 +34,13 @@ EventIndex constrains every market to economically justified surfaces that map d
 ## Contract Structure
 
 - **Interval Claims Ladder:** Breaks a surface into contiguous intervals (e.g., CPI surprise 0–0.25%, 0.25–0.50%). Participants can hedge partial deviations.
-- **Binary Edge Strikes:** Outer bounds providing simple yes/no hedges when interval precision is unnecessary.
+- **Edge Strikes:** Outer bounds providing simple yes/no hedges when interval precision is unnecessary.
 - **Deterministic Resolution:** Each contract references a Resolution Standard Document specifying primary sources, timestamps, and fallback logic.
 - **Maker Hooks:** Lua/WASM scripts allow MMs to quote custom inventory/greeks while staying inside quote bands.
 
 ## Launch Sequencing
 
-1. Select eight surfaces (from the twelve above) per quarterly roadmap.
+1. Select eight surfaces from the twelve canonical surfaces per quarterly roadmap.
 2. For each surface, document: hedger intent, volume expectations, resolution sources, venue routing toggle.
 3. Generate standardized templates (contract code, tick size, margin model, settlement calendar).
 4. Sync with EQC and venue operations before activation.
