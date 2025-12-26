@@ -33,6 +33,9 @@ Enterprise Hedging Desk         Venue / MM Cluster
 | Oracle Aggregation & Resolution Layer | Multi-source feeds (first-party adjudicators, newswire, gov APIs). Signed via Ed25519, staged through NNG pub-chain, committed to Rkyv snapshots. |
 | Liquidity & Risk | Implied probability calculations, Brier/Kelly adjustments, quote analytics, and MM telemetry. |
 | API Gateway | REST, gRPC, WebSocket, and NNG endpoints with per-role auth; CFO/CRO terminal relies on this for portfolio state. |
+| Analytics Engine | Abstracted storage layer (MemoryStore/DuckDB backends), probability curve calculations (Market Price, VWAP, Bayesian, Ensemble), delta-of-delay heatmaps, and real-time OHLCV pipeline. |
+| FP&A Integration | Monte Carlo simulation for scenario modeling, hedge optimization (MinimizeVariance, MinimizeVaR, MinimizeCVaR, MaximizeSharpe), what-if analysis, and cost-benefit analysis. |
+| RWA/Insurance | Parametric trigger engine with external data feeds (NOAA, ISO, Port Authority), automated claim generation, and stepped/linear/fixed payout formulas. |
 | Data/Forecasting | DuckDB + Parquet analytics for implied curves, variance forecasts, EVT/Bayesian/probit ensembles, and hedged vs unhedged delta visualizations. |
 | Storage Layer | sled for hot state (orders, positions), Rkyv for authenticated snapshots, S3 Parquet for cold ledger. |
 | Reporting | sqlx-backed schemas for CFTC Core Principle reports (CA, PCR, LTR) and venue surveillance exports. |

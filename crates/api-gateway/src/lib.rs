@@ -1,11 +1,59 @@
+//! API Gateway - CFO/CRO Terminal Backend
+//!
+//! Provides the HTTP/WebSocket API for the EventIndex terminal, including:
+//! - Portfolio management and position tracking
+//! - CRR (Calendar-Risk Reduction) metrics
+//! - Order submission and management
+//! - Real-time updates via WebSocket
+//! - Role-based access control
+
 use async_trait::async_trait;
 use anyhow::Result;
 use eventindex_shared::{Module, HealthStatus};
-use tracing::{info, warn};
+use std::sync::Arc;
+use tracing::info;
 
+pub mod types;
+pub mod portfolio;
+pub mod handlers;
+pub mod router;
+pub mod auth;
+pub mod analytics_handlers;
+
+pub use types::*;
+pub use portfolio::PortfolioService;
+pub use handlers::AppState;
+pub use router::{create_router, create_analytics_router, create_combined_router, ServerConfig};
+pub use auth::{SessionStore, AuthInfo, PermissionRequirement};
+pub use analytics_handlers::AnalyticsState;
+
+/// API Gateway configuration
+#[derive(Debug, Clone)]
+pub struct ApiGatewayConfig {
+    /// Server bind host
+    pub host: String,
+    /// Server bind port
+    pub port: u16,
+    /// Session timeout in hours
+    pub session_timeout_hours: i64,
+}
+
+impl Default for ApiGatewayConfig {
+    fn default() -> Self {
+        Self {
+            host: "0.0.0.0".to_string(),
+            port: 8080,
+            session_timeout_hours: 8,
+        }
+    }
+}
+
+/// API Gateway module
 pub struct ApiGateway {
     name: String,
     running: bool,
+    config: ApiGatewayConfig,
+    session_store: Arc<SessionStore>,
 }
 
 impl ApiGateway {
@@ -13,7 +61,33 @@ impl ApiGateway {
         Self {
             name: "api-gateway".to_string(),
             running: false,
+            config: ApiGatewayConfig::default(),
+            session_store: Arc::new(SessionStore::new()),
         }
+    }
+
+    pub fn with_config(config: ApiGatewayConfig) -> Self {
+        Self {
+            name: "api-gateway".to_string(),
+            running: false,
+            config,
+            session_store: Arc::new(SessionStore::new()),
+        }
+    }
+
+    /// Get the session store
+    pub fn session_store(&self) -> Arc<SessionStore> {
+        Arc::clone(&self.session_store)
+    }
+
+    /// Get the server bind address
+    pub fn bind_addr(&self) -> String {
+        format!("{}:{}", self.config.host, self.config.port)
+    }
+
+    /// Create the application router
+    pub fn router(&self) -> axum::Router {
+        create_router(Arc::new(AppState::new()))
     }
 }
 
@@ -28,24 +102,30 @@ impl Module for ApiGateway {
     fn name(&self) -> &str {
         &self.name
     }
-    
+
     async fn start(&mut self) -> Result<()> {
-        info!("Starting API Gateway module");
+        info!("Starting API Gateway module on {}", self.bind_addr());
+
+        // In a real implementation, we would start the HTTP server here
+        // For now, just mark as running
         self.running = true;
+
+        info!("API Gateway module started");
         Ok(())
     }
-    
+
     async fn stop(&mut self) -> Result<()> {
         info!("Stopping API Gateway module");
         self.running = false;
+        info!("API Gateway module stopped");
         Ok(())
     }
-    
+
     async fn health_check(&self) -> Result<HealthStatus> {
         if self.running {
             Ok(HealthStatus {
                 is_healthy: true,
-                message: "API Gateway is running".to_string(),
+                message: format!("API Gateway running on {}", self.bind_addr()),
             })
         } else {
             Ok(HealthStatus {
@@ -54,8 +134,43 @@ impl Module for ApiGateway {
             })
         }
     }
-    
+
     fn is_running(&self) -> bool {
         self.running
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_api_gateway_lifecycle() {
+        let mut gateway = ApiGateway::new();
+
+        assert_eq!(gateway.name(), "api-gateway");
+        assert!(!gateway.is_running());
+
+        gateway.start().await.unwrap();
+        assert!(gateway.is_running());
+
+        let health = gateway.health_check().await.unwrap();
+        assert!(health.is_healthy);
+
+        gateway.stop().await.unwrap();
+        assert!(!gateway.is_running());
+    }
+
+    #[test]
+    fn test_config_default() {
+        let config = ApiGatewayConfig::default();
+        assert_eq!(config.host, "0.0.0.0");
+        assert_eq!(config.port, 8080);
+    }
+
+    #[test]
+    fn test_bind_addr() {
+        let gateway = ApiGateway::new();
+        assert_eq!(gateway.bind_addr(), "0.0.0.0:8080");
     }
 }

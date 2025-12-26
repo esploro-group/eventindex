@@ -1,0 +1,41 @@
+[package]
+name = "analytics"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Shared workspace crates
+eventindex-shared = { path = "../shared" }
+eqc = { path = "../eqc" }
+
+# Core async runtime
+tokio.workspace = true
+async-trait.workspace = true
+
+# Storage backends (optional features)
+duckdb = { workspace = true, optional = true }
+parquet = { workspace = true, optional = true }
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+
+# Error handling
+anyhow.workspace = true
+thiserror.workspace = true
+
+# Utilities
+uuid.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+
+[features]
+default = ["memory-backend"]
+duckdb-backend = ["duckdb", "parquet"]
+memory-backend = []
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

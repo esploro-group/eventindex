@@ -13,6 +13,14 @@ members = [
     "crates/shared",
     "crates/liquidity",
     "crates/eqc",
+    "crates/analytics",
+    "crates/fpa",
+    "crates/rwa-insurance",
+    "crates/venue-gateway",
+    "crates/mm-capital",
+    "crates/enterprise-pilots",
+    "crates/broker-api",
+    "crates/integration-tests",
 ]
 
 [workspace.package]

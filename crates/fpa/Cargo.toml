@@ -1,0 +1,36 @@
+[package]
+name = "fpa"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "FP&A Integration - Forecasting, Planning & Analysis for EventIndex"
+
+[dependencies]
+# Shared workspace crates
+eventindex-shared = { path = "../shared" }
+analytics = { path = "../analytics" }
+
+# Core async runtime
+tokio.workspace = true
+async-trait.workspace = true
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+
+# Error handling
+anyhow.workspace = true
+thiserror.workspace = true
+
+# Utilities
+uuid.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+
+# Random number generation for Monte Carlo
+rand = "0.8"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

@@ -1,0 +1,36 @@
+[package]
+name = "integration-tests"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+# Core platform crates
+oracle = { path = "../oracle" }
+liquidity = { path = "../liquidity" }
+eqc = { path = "../eqc" }
+reporting = { path = "../reporting" }
+market-engine = { path = "../market-engine" }
+compliance-router = { path = "../compliance-router" }
+eventindex-shared = { path = "../shared" }
+
+# Testing utilities
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+anyhow = { workspace = true }
+rand = { workspace = true }
+
+# Benchmarking
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "liquidity_bench"
+harness = false
+
+[[bench]]
+name = "oracle_bench"
+harness = false
