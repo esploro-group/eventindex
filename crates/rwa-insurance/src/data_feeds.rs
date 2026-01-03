@@ -2,8 +2,10 @@
 //!
 //! Clients for NOAA, ISO, and other external data sources.
 
+#![allow(dead_code)]
+
 use crate::triggers::DataFeedClient;
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

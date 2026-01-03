@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use crate::types::*;
 use anyhow::{Result, anyhow};
 use nng::{Socket, Protocol, Message as NngMessage, options::{Options, RecvTimeout, SendTimeout}};

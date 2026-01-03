@@ -9,14 +9,17 @@
 //! - Arbitrator (T+∞) final decisions
 //! - Signature verification at each stage
 
+#![allow(unused_imports)]
+
 use crate::fixtures::*;
+use chrono::{Duration, Utc};
 use oracle::aggregator::{AggregationMethod, AggregatorConfig, FeedAggregator};
 use oracle::dispute::{DisputeManager, DisputeProcess, DisputeStage, DisputeStatus, DisputeWindows, PanelVotes};
 use oracle::feeds::{FeedBuilder, FeedSource};
 use oracle::signing::OracleSigner;
-use chrono::{Duration, Utc};
 
 /// Convert fixture to oracle feed
+#[allow(dead_code)]
 fn fixture_to_feed(fixture: &FeedFixture, surface_id: &str, _base_time: chrono::DateTime<chrono::Utc>) -> oracle::feeds::OracleFeed {
     let source = match fixture.source_type {
         FeedSourceType::GovApi => FeedSource::GovAPI {

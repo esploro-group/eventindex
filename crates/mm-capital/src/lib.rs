@@ -292,7 +292,7 @@ impl MMCapitalProgram {
         mm_id: &str,
         date: chrono::NaiveDate,
     ) -> Result<MMDailyPerformance> {
-        let mm = self
+        let _mm = self
             .get_market_maker(mm_id)
             .await
             .ok_or_else(|| anyhow::anyhow!("Market maker not found: {}", mm_id))?;

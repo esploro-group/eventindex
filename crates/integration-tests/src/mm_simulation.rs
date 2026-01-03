@@ -10,7 +10,6 @@
 use crate::fixtures::*;
 use liquidity::types::*;
 use liquidity::validation::*;
-use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Simulated market maker bot
@@ -340,6 +339,7 @@ impl MMSimulation {
 
 /// Quote record for surveillance
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct QuoteRecord {
     quote_id: String,
     bid_price: f64,

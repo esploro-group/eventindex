@@ -26,6 +26,7 @@ pub struct PortfolioService {
 
 /// Internal portfolio state
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct PortfolioState {
     hedger_id: String,
     name: String,
@@ -37,6 +38,7 @@ struct PortfolioState {
 
 /// Internal position state
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct PositionState {
     surface_id: String,
     net_quantity: i64,

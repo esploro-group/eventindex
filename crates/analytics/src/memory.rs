@@ -4,7 +4,7 @@
 //! Useful for testing and development without external dependencies.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::sync::RwLock;
 
@@ -548,6 +548,7 @@ fn pearson_correlation(x: &[f64], y: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Duration;
 
     #[tokio::test]
     async fn test_memory_store_price_operations() {

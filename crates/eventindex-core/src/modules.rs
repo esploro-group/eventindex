@@ -1,13 +1,10 @@
 use anyhow::Result;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::config::Config;
-use eventindex_shared::{EventIndexError, KeyManager};
-
 /// Base trait that all modules must implement
+#[allow(dead_code)]
 #[async_trait]
 pub trait Module: Send + Sync {
     /// Start the module
@@ -80,6 +77,7 @@ pub enum ModuleMessageType {
     Custom(String),
 }
 
+#[allow(dead_code)]
 impl ModuleMessage {
     pub fn new(
         source: impl Into<String>,

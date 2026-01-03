@@ -113,7 +113,7 @@ impl QuoteValidator {
     /// Validate a single quote
     pub fn validate_quote(&self, quote: &Quote, reference_price: Option<f64>) -> QuoteValidation {
         let mut errors = Vec::new();
-        let mut warnings = Vec::new();
+        let warnings = Vec::new();
 
         // Check two-sided requirement
         if self.require_two_sided && !quote.is_two_sided() {
@@ -367,6 +367,7 @@ struct QuoteRecord {
 
 /// Record of a trade for surveillance
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct TradeRecord {
     buyer_id: String,
     seller_id: String,

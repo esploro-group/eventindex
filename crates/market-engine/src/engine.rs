@@ -1,8 +1,9 @@
+#![allow(dead_code)]
+
 use anyhow::Result;
 use async_trait::async_trait;
 use std::sync::Arc;
-use tracing::{info, debug};
-use serde_json::Value;
+use tracing::info;
 
 use eventindex_shared::KeyManager;
 use crate::matching::MatchingEngine;

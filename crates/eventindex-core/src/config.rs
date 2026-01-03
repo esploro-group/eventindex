@@ -288,6 +288,7 @@ impl Config {
     }
 
     /// Get configuration for a specific module
+    #[allow(dead_code)]
     pub fn get_module_config<T>(&self, module_name: &str) -> Option<&T> {
         match module_name {
             "market-engine" => self.modules.market_engine.as_ref().map(|c| unsafe { 

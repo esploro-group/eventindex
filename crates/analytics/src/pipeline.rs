@@ -7,13 +7,11 @@
 //! - Probability curve updates
 //! - Alert generation
 
-use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc, RwLock};
 use tracing::{debug, info, warn};
-use uuid::Uuid;
 
 use crate::heatmap::{HeatmapGenerator, SurfaceType};
 use crate::probability::ProbabilityCalculator;
@@ -503,6 +501,7 @@ pub struct ProcessedMetrics {
 mod tests {
     use super::*;
     use crate::memory::MemoryStore;
+    use chrono::Duration;
 
     #[tokio::test]
     async fn test_pipeline_creation() {

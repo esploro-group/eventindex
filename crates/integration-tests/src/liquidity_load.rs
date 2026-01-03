@@ -13,7 +13,6 @@ use liquidity::validation::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use std::collections::HashMap;
 
 /// Metrics collected during load test
 #[derive(Debug, Clone, Default)]
@@ -142,8 +141,13 @@ impl LoadTestRunner {
 
     /// Generate a synthetic quote for testing
     fn generate_synthetic_quote(&self, idx: usize) -> Quote {
-        let mid_price = 0.5 + (rand::random::<f64>() - 0.5) * 0.1;
-        let spread = 0.02 + rand::random::<f64>() * 0.03; // 2-5% spread
+        // Keep mid_price centered around 0.50 with small variance to avoid boundary issues
+        let mid_price = 0.50 + (rand::random::<f64>() - 0.5) * 0.04; // 0.48-0.52
+        let spread = 0.01 + rand::random::<f64>() * 0.02; // 1-3% spread
+
+        // Ensure prices stay within valid bounds
+        let bid = (mid_price - spread / 2.0).max(0.01);
+        let ask = (mid_price + spread / 2.0).min(0.99);
 
         Quote {
             quote_id: uuid::Uuid::new_v4().to_string(),
@@ -151,8 +155,8 @@ impl LoadTestRunner {
                 lower: (40 + idx * 5) as u64,
                 upper: (60 + idx * 5) as u64,
             }),
-            bid_price: Some(mid_price - spread / 2.0),
-            ask_price: Some(mid_price + spread / 2.0),
+            bid_price: Some(bid),
+            ask_price: Some(ask),
             bid_quantity: Some(100),
             ask_quantity: Some(100),
         }
@@ -274,7 +278,7 @@ impl ConcurrentLoadSimulator {
                 let max_latency = Arc::clone(&max_latency);
 
                 s.spawn(move || {
-                    let mut validator = QuoteValidator::new(QuoteBands::default());
+                    let validator = QuoteValidator::new(QuoteBands::default());
 
                     for i in 0..requests_per_thread {
                         let request_start = Instant::now();
@@ -334,6 +338,7 @@ impl ConcurrentLoadSimulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     #[test]
     fn test_load_runner_baseline() {

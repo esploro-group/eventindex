@@ -407,6 +407,7 @@ impl VenueAdapter for FIXAdapter {
 }
 
 /// REST API adapter
+#[allow(dead_code)]
 pub struct RESTAdapter {
     venue_id: String,
     config: RESTConfig,

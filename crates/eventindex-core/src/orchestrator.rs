@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use crate::config::Config;
 use crate::modules::{Module, ModuleMessage, ModuleStatus, ModuleRegistry};
-use eventindex_shared::{EventIndexError, KeyManager};
+use eventindex_shared::KeyManager;
 
 /// Central orchestrator that manages all modules and inter-module communication
+#[allow(dead_code)]
 pub struct Orchestrator {
     config: Arc<Config>,
     modules: Arc<RwLock<HashMap<String, Box<dyn Module>>>>,
@@ -21,6 +22,7 @@ pub struct Orchestrator {
 }
 
 /// Inter-module message bus using async-nng
+#[allow(dead_code)]
 pub struct MessageBus {
     control_sender: mpsc::Sender<ModuleMessage>,
     control_receiver: Arc<RwLock<mpsc::Receiver<ModuleMessage>>>,
@@ -73,7 +75,9 @@ impl Orchestrator {
     }
 
     async fn initialize_modules(&self) -> Result<()> {
-        let mut modules = self.modules.write().await;
+        let modules = self.modules.write().await;
+        #[allow(unused_mut)]
+        let mut modules = modules;
         
         for feature in &self.enabled_features {
             match feature.as_str() {
@@ -332,6 +336,7 @@ impl Orchestrator {
     }
 
     /// Send a message to a specific module
+    #[allow(dead_code)]
     pub async fn send_message(&self, message: ModuleMessage) -> Result<()> {
         self.message_bus
             .control_sender
@@ -341,6 +346,7 @@ impl Orchestrator {
     }
 
     /// Broadcast a message to all modules
+    #[allow(dead_code)]
     pub async fn broadcast_message(&self, message: ModuleMessage) -> Result<()> {
         self.message_bus
             .broadcast_sender
@@ -351,6 +357,7 @@ impl Orchestrator {
     }
 
     /// Get status of all modules
+    #[allow(dead_code)]
     pub async fn get_module_status(&self) -> HashMap<String, ModuleStatus> {
         let modules = self.modules.read().await;
         let mut status = HashMap::new();
@@ -364,6 +371,7 @@ impl Orchestrator {
     }
 
     /// Gracefully shutdown the orchestrator
+    #[allow(dead_code)]
     pub async fn shutdown(&self) -> Result<()> {
         info!("Initiating graceful shutdown");
         let _ = self.shutdown_tx.send(());

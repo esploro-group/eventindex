@@ -1,4 +1,4 @@
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use parquet::arrow::ArrowWriter;
 use parquet::file::properties::WriterProperties;
 use parquet::basic::Compression;
@@ -6,7 +6,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tracing::info;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 
 /// Trade record for Parquet export
 #[derive(Debug, Clone)]
@@ -124,10 +124,6 @@ impl ParquetExporter {
 
     /// Export trades to Parquet using Arrow
     pub fn export_trades(&self, trades: &[TradeRecord], filename: &str) -> Result<PathBuf> {
-        use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
-        use parquet::arrow::ArrowWriter;
-        use parquet::file::properties::WriterProperties;
-
         // Build Arrow arrays
         let trade_ids: Vec<&str> = trades.iter().map(|t| t.trade_id.as_str()).collect();
         let surface_ids: Vec<&str> = trades.iter().map(|t| t.surface_id.as_str()).collect();
@@ -140,8 +136,6 @@ impl ParquetExporter {
         let seller_order_ids: Vec<&str> = trades.iter().map(|t| t.seller_order_id.as_str()).collect();
 
         // Create Arrow arrays
-        use parquet::arrow::arrow_reader::ArrowReaderOptions;
-
         let trade_id_array = arrow_array::StringArray::from(trade_ids);
         let surface_id_array = arrow_array::StringArray::from(surface_ids);
         let buyer_id_array = arrow_array::StringArray::from(buyer_ids);

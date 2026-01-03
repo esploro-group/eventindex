@@ -1,4 +1,4 @@
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use duckdb::Connection;
 use std::path::{Path, PathBuf};
 use tracing::{info, debug};

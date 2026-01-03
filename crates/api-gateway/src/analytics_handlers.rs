@@ -9,7 +9,6 @@
 
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
     Json,
 };
 use chrono::{DateTime, Duration, Utc};
@@ -47,8 +46,6 @@ impl AnalyticsState {
         // Add sample prices in a blocking context
         let store = Arc::clone(&state.store);
         tokio::spawn(async move {
-            let now = Utc::now();
-
             // Add sample prices for FDA surface
             for i in 0..100 {
                 let price = PriceObservation::from_trade(

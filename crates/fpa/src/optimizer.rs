@@ -2,8 +2,6 @@
 //!
 //! Optimizes hedge positions to minimize risk within cost constraints.
 
-use uuid::Uuid;
-
 use crate::monte_carlo::MonteCarloEngine;
 use crate::types::*;
 
@@ -485,6 +483,7 @@ impl WhatIfAnalyzer {
 mod tests {
     use super::*;
     use chrono::Utc;
+    use uuid::Uuid;
 
     fn create_test_scenario() -> ForecastingScenario {
         ForecastingScenario {

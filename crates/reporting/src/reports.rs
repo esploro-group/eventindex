@@ -1,7 +1,7 @@
 use anyhow::{anyhow, Result};
-use chrono::{NaiveDate, Utc};
+use chrono::NaiveDate;
 use sqlx::{PgPool, Row};
-use tracing::{info, error};
+use tracing::info;
 use uuid::Uuid;
 
 use crate::schemas::*;

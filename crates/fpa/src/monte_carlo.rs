@@ -7,7 +7,6 @@ use rand::distributions::{Distribution as RandDist, Uniform};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use std::time::Instant;
-use uuid::Uuid;
 
 use crate::types::*;
 
@@ -420,6 +419,7 @@ impl MonteCarloEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
 
     fn create_test_scenario() -> ForecastingScenario {
         ForecastingScenario {

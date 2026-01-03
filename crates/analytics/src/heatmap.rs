@@ -173,7 +173,7 @@ impl HeatmapGenerator {
         delay_days: i32,
         surface_type: &SurfaceType,
     ) -> HeatmapCell {
-        let new_total_days = original_days + delay_days;
+        let _new_total_days = original_days + delay_days;
 
         // Calculate probability delta based on surface type
         let delta = self.calculate_probability_delta(

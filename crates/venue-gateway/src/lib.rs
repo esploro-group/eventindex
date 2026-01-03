@@ -145,7 +145,7 @@ impl VenueGatewayModule {
 
         // Connect to all registered venues
         let adapters = self.adapters.read().await;
-        let mut unavailable = Vec::new();
+        let unavailable = Vec::<String>::new();
 
         for (venue_id, _adapter) in adapters.iter() {
             // Note: In production, we would call adapter.connect() here

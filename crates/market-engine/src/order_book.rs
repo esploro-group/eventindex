@@ -95,7 +95,7 @@ impl HalfBook {
     pub fn remove_order(&mut self, order_id: &OrderId) -> Option<Order> {
         for (price, level) in self.levels.iter_mut() {
             if let Some(order) = level.remove(order_id) {
-                let price = *price;
+                let _price = *price;
                 // Clean up empty levels
                 if level.is_empty() {
                     // Can't remove during iteration, mark for later
@@ -258,7 +258,7 @@ impl OrderBook {
             if let Some(pos) = orders.iter().position(|o| o.id == *order_id) {
                 let order = orders.remove(pos);
                 if orders.is_empty() {
-                    let price = *price;
+                    let _price = *price;
                     // Will clean up later
                 }
                 return Some(order);
@@ -266,7 +266,7 @@ impl OrderBook {
         }
 
         // Search asks
-        for (price, orders) in self.asks.iter_mut() {
+        for (_price, orders) in self.asks.iter_mut() {
             if let Some(pos) = orders.iter().position(|o| o.id == *order_id) {
                 let order = orders.remove(pos);
                 return Some(order);

@@ -114,7 +114,7 @@ impl LuaMMEngine {
     }
 
     /// Convert quote request to Lua table
-    fn request_to_lua(&self, request: &MakerQuoteRequest) -> Result<Table> {
+    fn request_to_lua(&self, request: &MakerQuoteRequest) -> Result<Table<'_>> {
         let table = self.lua.create_table()?;
 
         table.set("request_id", request.request_id.clone())?;

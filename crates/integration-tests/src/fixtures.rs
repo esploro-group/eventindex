@@ -6,9 +6,7 @@
 //! - Market maker quoting scenarios
 //! - EQC certification workflows
 
-use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Deterministic seed for reproducible random data
 pub const DETERMINISTIC_SEED: u64 = 0xDEADBEEF_CAFEBABE;

@@ -326,7 +326,7 @@ impl ProbabilityCalculator {
         current_prob: f64,
         days_to_resolution: i32,
         volatility: f64,
-        resolution_date: DateTime<Utc>,
+        _resolution_date: DateTime<Utc>,
     ) -> Vec<CurvePoint> {
         let now = Utc::now();
         let points_count = self.curve_points.min(days_to_resolution.max(1) as usize);

@@ -40,7 +40,7 @@ use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use tracing::{info, warn};
+use tracing::info;
 
 /// Broker API Manager
 pub struct BrokerAPIManager {
@@ -84,6 +84,7 @@ impl Default for BrokerAPIConfig {
 }
 
 /// Simple rate limiter
+#[allow(dead_code)]
 pub struct RateLimiter {
     /// Client ID
     client_id: ClientId,

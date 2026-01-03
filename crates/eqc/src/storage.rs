@@ -1,6 +1,5 @@
 use anyhow::{anyhow, Result};
 use sled::Db;
-use tracing::info;
 
 use crate::types::*;
 use crate::process::EQCProcess;
