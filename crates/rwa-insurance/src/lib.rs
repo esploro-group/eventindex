@@ -21,24 +21,24 @@
 //! // let evaluation = engine.evaluate(&trigger).await;
 //! ```
 
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
-use tracing::info;
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use std::sync::Arc;
 use tokio::sync::RwLock;
+use tracing::info;
 use uuid::Uuid;
 
-pub mod types;
-pub mod triggers;
 pub mod data_feeds;
+pub mod triggers;
+pub mod types;
 
-pub use types::*;
-pub use triggers::{TriggerEngine, DataFeedClient, MockDataFeed};
 pub use data_feeds::{
-    NOAAClient, ISOClient, PortAuthorityClient, EventIndexClient,
-    CustomAPIClient, DataFeedFactory, ISOCredentials,
+    CustomAPIClient, DataFeedFactory, EventIndexClient, ISOClient, ISOCredentials, NOAAClient,
+    PortAuthorityClient,
 };
+pub use triggers::{DataFeedClient, MockDataFeed, TriggerEngine};
+pub use types::*;
 
 /// RWA/Insurance Module configuration
 #[derive(Debug, Clone)]
@@ -116,9 +116,7 @@ impl RWAInsuranceModule {
 
         // Initialize NOAA feed
         if self.config.enable_noaa {
-            let noaa = DataFeedFactory::create_noaa(
-                self.config.noaa_api_token.as_deref()
-            );
+            let noaa = DataFeedFactory::create_noaa(self.config.noaa_api_token.as_deref());
             engine.register_feed("noaa", Box::new(noaa));
             info!("Registered NOAA data feed");
         }
@@ -142,9 +140,8 @@ impl RWAInsuranceModule {
         }
 
         // Initialize EventIndex feed
-        let eventindex = DataFeedFactory::create_eventindex(
-            self.config.eventindex_api_key.as_deref()
-        );
+        let eventindex =
+            DataFeedFactory::create_eventindex(self.config.eventindex_api_key.as_deref());
         engine.register_feed("eventindex", Box::new(eventindex));
         info!("Registered EventIndex data feed");
 
@@ -164,7 +161,11 @@ impl RWAInsuranceModule {
     }
 
     /// Create a claim from a trigger evaluation
-    pub async fn create_claim(&self, trigger: &ParametricTrigger, evaluation: TriggerEvaluation) -> Option<Claim> {
+    pub async fn create_claim(
+        &self,
+        trigger: &ParametricTrigger,
+        evaluation: TriggerEvaluation,
+    ) -> Option<Claim> {
         let engine = self.engine.read().await;
         engine.create_claim(trigger, evaluation)
     }
@@ -274,7 +275,12 @@ impl TriggerBuilder {
     }
 
     /// Add congestion condition
-    pub fn with_congestion(mut self, min_duration_days: u32, port_id: &str, severity: CongestionSeverity) -> Self {
+    pub fn with_congestion(
+        mut self,
+        min_duration_days: u32,
+        port_id: &str,
+        severity: CongestionSeverity,
+    ) -> Self {
         self.conditions.port_congestion = Some(CongestionCondition {
             min_duration_days,
             port_id: port_id.to_string(),
@@ -284,7 +290,13 @@ impl TriggerBuilder {
     }
 
     /// Add temperature condition
-    pub fn with_temperature(mut self, threshold_celsius: f64, threshold_type: ThresholdType, consecutive_days: u32, location: GeographicRegion) -> Self {
+    pub fn with_temperature(
+        mut self,
+        threshold_celsius: f64,
+        threshold_type: ThresholdType,
+        consecutive_days: u32,
+        location: GeographicRegion,
+    ) -> Self {
         self.conditions.temperature = Some(TemperatureCondition {
             threshold_type,
             threshold_celsius,
@@ -295,7 +307,13 @@ impl TriggerBuilder {
     }
 
     /// Add precipitation condition
-    pub fn with_precipitation(mut self, threshold_mm: f64, threshold_type: ThresholdType, time_window_hours: u32, location: GeographicRegion) -> Self {
+    pub fn with_precipitation(
+        mut self,
+        threshold_mm: f64,
+        threshold_type: ThresholdType,
+        time_window_hours: u32,
+        location: GeographicRegion,
+    ) -> Self {
         self.conditions.precipitation = Some(PrecipitationCondition {
             threshold_type,
             threshold_mm,
@@ -318,7 +336,13 @@ impl TriggerBuilder {
     }
 
     /// Set fixed payout
-    pub fn with_fixed_payout(mut self, amount: f64, max: f64, currency: &str, deductible: f64) -> Self {
+    pub fn with_fixed_payout(
+        mut self,
+        amount: f64,
+        max: f64,
+        currency: &str,
+        deductible: f64,
+    ) -> Self {
         self.payout_formula = Some(PayoutFormula {
             formula_type: FormulaType::Fixed,
             base_payout: amount,
@@ -331,7 +355,13 @@ impl TriggerBuilder {
     }
 
     /// Set stepped payout
-    pub fn with_stepped_payout(mut self, steps: Vec<PayoutStep>, max: f64, currency: &str, deductible: f64) -> Self {
+    pub fn with_stepped_payout(
+        mut self,
+        steps: Vec<PayoutStep>,
+        max: f64,
+        currency: &str,
+        deductible: f64,
+    ) -> Self {
         self.payout_formula = Some(PayoutFormula {
             formula_type: FormulaType::Stepped { steps },
             base_payout: 0.0,
@@ -344,7 +374,14 @@ impl TriggerBuilder {
     }
 
     /// Set linear payout
-    pub fn with_linear_payout(mut self, slope: f64, intercept: f64, max: f64, currency: &str, deductible: f64) -> Self {
+    pub fn with_linear_payout(
+        mut self,
+        slope: f64,
+        intercept: f64,
+        max: f64,
+        currency: &str,
+        deductible: f64,
+    ) -> Self {
         self.payout_formula = Some(PayoutFormula {
             formula_type: FormulaType::Linear { slope, intercept },
             base_payout: 0.0,
@@ -402,17 +439,29 @@ mod tests {
     #[test]
     fn test_trigger_builder() {
         let trigger = TriggerBuilder::new("POL-001", "HURRICANE-FL")
-            .with_hurricane(3, GeographicRegion {
-                name: "Florida".to_string(),
-                region_type: RegionType::USState,
-                bounds: None,
-            })
+            .with_hurricane(
+                3,
+                GeographicRegion {
+                    name: "Florida".to_string(),
+                    region_type: RegionType::USState,
+                    bounds: None,
+                },
+            )
             .with_operator(ConditionOperator::And)
             .with_stepped_payout(
                 vec![
-                    PayoutStep { threshold: 3.0, payout: 100_000.0 },
-                    PayoutStep { threshold: 4.0, payout: 500_000.0 },
-                    PayoutStep { threshold: 5.0, payout: 1_000_000.0 },
+                    PayoutStep {
+                        threshold: 3.0,
+                        payout: 100_000.0,
+                    },
+                    PayoutStep {
+                        threshold: 4.0,
+                        payout: 500_000.0,
+                    },
+                    PayoutStep {
+                        threshold: 5.0,
+                        payout: 1_000_000.0,
+                    },
                 ],
                 1_000_000.0,
                 "USD",
@@ -476,11 +525,14 @@ mod tests {
         module.start().await.unwrap();
 
         let trigger = TriggerBuilder::new("POL-001", "HURRICANE-FL")
-            .with_hurricane(3, GeographicRegion {
-                name: "Florida".to_string(),
-                region_type: RegionType::USState,
-                bounds: None,
-            })
+            .with_hurricane(
+                3,
+                GeographicRegion {
+                    name: "Florida".to_string(),
+                    region_type: RegionType::USState,
+                    bounds: None,
+                },
+            )
             .with_fixed_payout(100_000.0, 100_000.0, "USD", 0.0)
             .build();
 

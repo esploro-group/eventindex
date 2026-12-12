@@ -528,7 +528,8 @@ impl EQCFixture {
         Self {
             proposal_name: "FDA Drug Approval: Generic Timeline".to_string(),
             surface_category: SurfaceCategory::Regulatory,
-            hedging_intent: "Pharmaceutical companies hedging R&D budget against approval delays".to_string(),
+            hedging_intent: "Pharmaceutical companies hedging R&D budget against approval delays"
+                .to_string(),
             data_sources: vec![
                 "FDA.gov API".to_string(),
                 "ClinicalTrials.gov".to_string(),

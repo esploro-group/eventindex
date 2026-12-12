@@ -388,11 +388,7 @@ impl ReportGenerator {
     }
 
     /// Update report metadata after generation
-    pub async fn update_report_generated(
-        &self,
-        report_id: Uuid,
-        records_count: i32,
-    ) -> Result<()> {
+    pub async fn update_report_generated(&self, report_id: Uuid, records_count: i32) -> Result<()> {
         sqlx::query(
             r#"
             UPDATE report_metadata
@@ -499,26 +495,20 @@ impl ReportGenerator {
 
     /// Get reporting statistics
     pub async fn get_stats(&self) -> Result<ReportingStats> {
-        let ca_count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM compliance_activities"
-        )
-        .fetch_one(&self.pool)
-        .await?;
+        let ca_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM compliance_activities")
+            .fetch_one(&self.pool)
+            .await?;
 
-        let pcr_count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM position_concentrations"
-        )
-        .fetch_one(&self.pool)
-        .await?;
+        let pcr_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM position_concentrations")
+            .fetch_one(&self.pool)
+            .await?;
 
-        let ltr_count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM large_trader_reports"
-        )
-        .fetch_one(&self.pool)
-        .await?;
+        let ltr_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM large_trader_reports")
+            .fetch_one(&self.pool)
+            .await?;
 
         let unresolved_count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM compliance_activities WHERE resolved_at IS NULL"
+            "SELECT COUNT(*) FROM compliance_activities WHERE resolved_at IS NULL",
         )
         .fetch_one(&self.pool)
         .await?;

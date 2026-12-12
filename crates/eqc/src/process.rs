@@ -65,11 +65,16 @@ impl EQCProcess {
     /// Start the evaluation process
     pub fn start_evaluation(&mut self, reviewer: &str) -> Result<()> {
         if self.proposal.status != ProposalStatus::Submitted {
-            return Err(anyhow!("Cannot start evaluation: proposal not in Submitted status"));
+            return Err(anyhow!(
+                "Cannot start evaluation: proposal not in Submitted status"
+            ));
         }
 
         self.update_status(ProposalStatus::UnderReview, reviewer)?;
-        self.start_stage(EvaluationStageType::InitialScreening, Some(reviewer.to_string()))?;
+        self.start_stage(
+            EvaluationStageType::InitialScreening,
+            Some(reviewer.to_string()),
+        )?;
 
         Ok(())
     }
@@ -81,7 +86,11 @@ impl EQCProcess {
         reviewer: Option<String>,
     ) -> Result<()> {
         // Check if this stage is already in progress
-        if self.evaluation_stages.iter().any(|s| s.stage_type == stage_type && s.completed_at.is_none()) {
+        if self
+            .evaluation_stages
+            .iter()
+            .any(|s| s.stage_type == stage_type && s.completed_at.is_none())
+        {
             return Err(anyhow!("Stage {:?} is already in progress", stage_type));
         }
 
@@ -120,7 +129,8 @@ impl EQCProcess {
         reviewer: &str,
     ) -> Result<()> {
         // Find the in-progress stage
-        let stage = self.evaluation_stages
+        let stage = self
+            .evaluation_stages
             .iter_mut()
             .find(|s| s.stage_type == stage_type && s.completed_at.is_none())
             .ok_or_else(|| anyhow!("Stage {:?} not found or already completed", stage_type))?;
@@ -130,7 +140,10 @@ impl EQCProcess {
         stage.notes = notes;
 
         self.record_event(
-            EQCEventType::StageCompleted { stage: stage_type, outcome },
+            EQCEventType::StageCompleted {
+                stage: stage_type,
+                outcome,
+            },
             reviewer,
             serde_json::json!({
                 "stage": stage_type.as_str(),
@@ -177,8 +190,16 @@ impl EQCProcess {
         }
 
         // Check if member is on the committee
-        if !self.committee.members.iter().any(|m| m.member_id == vote.member_id && m.active) {
-            return Err(anyhow!("Member {} is not an active committee member", vote.member_id));
+        if !self
+            .committee
+            .members
+            .iter()
+            .any(|m| m.member_id == vote.member_id && m.active)
+        {
+            return Err(anyhow!(
+                "Member {} is not an active committee member",
+                vote.member_id
+            ));
         }
 
         // Check if member already voted
@@ -187,7 +208,9 @@ impl EQCProcess {
         }
 
         self.record_event(
-            EQCEventType::VoteCast { decision: vote.vote },
+            EQCEventType::VoteCast {
+                decision: vote.vote,
+            },
             &vote.member_id,
             serde_json::json!({
                 "decision": format!("{:?}", vote.vote),
@@ -218,11 +241,20 @@ impl EQCProcess {
 
     /// Tally votes and determine outcome
     fn tally_votes(&mut self) -> Result<()> {
-        let approve_count = self.votes.iter()
-            .filter(|v| matches!(v.vote, VoteDecision::Approve | VoteDecision::ConditionalApprove))
+        let approve_count = self
+            .votes
+            .iter()
+            .filter(|v| {
+                matches!(
+                    v.vote,
+                    VoteDecision::Approve | VoteDecision::ConditionalApprove
+                )
+            })
             .count();
 
-        let reject_count = self.votes.iter()
+        let reject_count = self
+            .votes
+            .iter()
             .filter(|v| matches!(v.vote, VoteDecision::Reject))
             .count();
 
@@ -242,7 +274,9 @@ impl EQCProcess {
             StageOutcome::Failed
         };
 
-        if let Some(stage) = self.evaluation_stages.iter_mut()
+        if let Some(stage) = self
+            .evaluation_stages
+            .iter_mut()
             .find(|s| s.stage_type == EvaluationStageType::FinalVote && s.completed_at.is_none())
         {
             stage.completed_at = Some(Utc::now());
@@ -278,7 +312,9 @@ impl EQCProcess {
     /// Set the resolution standard for an approved surface
     pub fn set_resolution_standard(&mut self, standard: ResolutionStandard) -> Result<()> {
         if self.proposal.status != ProposalStatus::Approved {
-            return Err(anyhow!("Can only set resolution standard for approved proposals"));
+            return Err(anyhow!(
+                "Can only set resolution standard for approved proposals"
+            ));
         }
 
         self.resolution_standard = Some(standard);
@@ -336,7 +372,10 @@ impl EQCProcess {
 
     /// Delist a surface permanently
     pub fn delist_surface(&mut self, actor: &str, reason: &str) -> Result<()> {
-        if !matches!(self.proposal.status, ProposalStatus::Active | ProposalStatus::Suspended) {
+        if !matches!(
+            self.proposal.status,
+            ProposalStatus::Active | ProposalStatus::Suspended
+        ) {
             return Err(anyhow!("Can only delist active or suspended surfaces"));
         }
 
@@ -359,10 +398,9 @@ impl EQCProcess {
 
     /// Request revisions from the proposer
     pub fn request_revision(&mut self, actor: &str, comments: Vec<String>) -> Result<()> {
-        if !matches!(self.proposal.status,
-            ProposalStatus::UnderReview |
-            ProposalStatus::Screened |
-            ProposalStatus::InEvaluation
+        if !matches!(
+            self.proposal.status,
+            ProposalStatus::UnderReview | ProposalStatus::Screened | ProposalStatus::InEvaluation
         ) {
             return Err(anyhow!("Cannot request revision in current status"));
         }
@@ -404,7 +442,10 @@ impl EQCProcess {
         self.proposal.status = new_status;
 
         self.record_event(
-            EQCEventType::StatusChanged { from: old_status, to: new_status },
+            EQCEventType::StatusChanged {
+                from: old_status,
+                to: new_status,
+            },
             actor,
             serde_json::json!({
                 "from": old_status.as_str(),
@@ -431,16 +472,24 @@ impl EQCProcess {
 
     /// Get voting summary
     pub fn voting_summary(&self) -> VotingSummary {
-        let approve = self.votes.iter()
+        let approve = self
+            .votes
+            .iter()
             .filter(|v| matches!(v.vote, VoteDecision::Approve))
             .count();
-        let conditional = self.votes.iter()
+        let conditional = self
+            .votes
+            .iter()
             .filter(|v| matches!(v.vote, VoteDecision::ConditionalApprove))
             .count();
-        let reject = self.votes.iter()
+        let reject = self
+            .votes
+            .iter()
             .filter(|v| matches!(v.vote, VoteDecision::Reject))
             .count();
-        let abstain = self.votes.iter()
+        let abstain = self
+            .votes
+            .iter()
             .filter(|v| matches!(v.vote, VoteDecision::Abstain))
             .count();
 
@@ -459,18 +508,24 @@ impl EQCProcess {
 
     /// Check if review period has expired
     pub fn is_review_expired(&self) -> bool {
-        let deadline = self.proposal.submitted_at + Duration::days(self.committee.review_period_days as i64);
+        let deadline =
+            self.proposal.submitted_at + Duration::days(self.committee.review_period_days as i64);
         Utc::now() > deadline
     }
 
     /// Get current evaluation stage
     pub fn current_stage(&self) -> Option<&EvaluationStage> {
-        self.evaluation_stages.iter().find(|s| s.completed_at.is_none())
+        self.evaluation_stages
+            .iter()
+            .find(|s| s.completed_at.is_none())
     }
 
     /// Get completed stages
     pub fn completed_stages(&self) -> Vec<&EvaluationStage> {
-        self.evaluation_stages.iter().filter(|s| s.completed_at.is_some()).collect()
+        self.evaluation_stages
+            .iter()
+            .filter(|s| s.completed_at.is_some())
+            .collect()
     }
 }
 
@@ -548,10 +603,26 @@ mod tests {
                 feed_id: "FEED-001".to_string(),
             },
             intervals: vec![
-                IntervalDefinition { lower_bound: 0.0, upper_bound: 25.0, label: Some("Low".to_string()) },
-                IntervalDefinition { lower_bound: 25.0, upper_bound: 50.0, label: Some("Mid-Low".to_string()) },
-                IntervalDefinition { lower_bound: 50.0, upper_bound: 75.0, label: Some("Mid-High".to_string()) },
-                IntervalDefinition { lower_bound: 75.0, upper_bound: 100.0, label: Some("High".to_string()) },
+                IntervalDefinition {
+                    lower_bound: 0.0,
+                    upper_bound: 25.0,
+                    label: Some("Low".to_string()),
+                },
+                IntervalDefinition {
+                    lower_bound: 25.0,
+                    upper_bound: 50.0,
+                    label: Some("Mid-Low".to_string()),
+                },
+                IntervalDefinition {
+                    lower_bound: 50.0,
+                    upper_bound: 75.0,
+                    label: Some("Mid-High".to_string()),
+                },
+                IntervalDefinition {
+                    lower_bound: 75.0,
+                    upper_bound: 100.0,
+                    label: Some("High".to_string()),
+                },
             ],
             edge_strikes: vec![],
             expected_resolution: None,
@@ -593,7 +664,10 @@ mod tests {
 
         assert_eq!(process.status(), ProposalStatus::UnderReview);
         assert!(process.current_stage().is_some());
-        assert_eq!(process.current_stage().unwrap().stage_type, EvaluationStageType::InitialScreening);
+        assert_eq!(
+            process.current_stage().unwrap().stage_type,
+            EvaluationStageType::InitialScreening
+        );
     }
 
     #[test]
@@ -605,12 +679,14 @@ mod tests {
         process.start_evaluation("CHAIR-1").unwrap();
 
         // Complete initial screening
-        process.complete_stage(
-            EvaluationStageType::InitialScreening,
-            StageOutcome::Passed,
-            vec!["All documents present".to_string()],
-            "CHAIR-1",
-        ).unwrap();
+        process
+            .complete_stage(
+                EvaluationStageType::InitialScreening,
+                StageOutcome::Passed,
+                vec!["All documents present".to_string()],
+                "CHAIR-1",
+            )
+            .unwrap();
 
         // Should have progressed to legal review
         assert_eq!(
@@ -639,35 +715,43 @@ mod tests {
         ];
 
         for stage in stages {
-            process.complete_stage(stage, StageOutcome::Passed, vec![], "CHAIR-1").unwrap();
+            process
+                .complete_stage(stage, StageOutcome::Passed, vec![], "CHAIR-1")
+                .unwrap();
         }
 
         assert_eq!(process.status(), ProposalStatus::PendingVote);
 
         // Cast votes
-        process.cast_vote(CommitteeVote {
-            member_id: "CHAIR-1".to_string(),
-            vote: VoteDecision::Approve,
-            rationale: Some("Good proposal".to_string()),
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "CHAIR-1".to_string(),
+                vote: VoteDecision::Approve,
+                rationale: Some("Good proposal".to_string()),
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
-        process.cast_vote(CommitteeVote {
-            member_id: "MEMBER-1".to_string(),
-            vote: VoteDecision::Approve,
-            rationale: None,
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "MEMBER-1".to_string(),
+                vote: VoteDecision::Approve,
+                rationale: None,
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
-        process.cast_vote(CommitteeVote {
-            member_id: "MEMBER-2".to_string(),
-            vote: VoteDecision::Approve,
-            rationale: None,
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "MEMBER-2".to_string(),
+                vote: VoteDecision::Approve,
+                rationale: None,
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
         // Should be approved (3/3 = 100% > 66.7%)
         assert_eq!(process.status(), ProposalStatus::Approved);
@@ -693,35 +777,43 @@ mod tests {
         ];
 
         for stage in stages {
-            process.complete_stage(stage, StageOutcome::Passed, vec![], "CHAIR-1").unwrap();
+            process
+                .complete_stage(stage, StageOutcome::Passed, vec![], "CHAIR-1")
+                .unwrap();
         }
 
         assert_eq!(process.status(), ProposalStatus::PendingVote);
 
         // Cast votes - 2 reject, 1 approve
-        process.cast_vote(CommitteeVote {
-            member_id: "CHAIR-1".to_string(),
-            vote: VoteDecision::Reject,
-            rationale: Some("Manipulation risk too high".to_string()),
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "CHAIR-1".to_string(),
+                vote: VoteDecision::Reject,
+                rationale: Some("Manipulation risk too high".to_string()),
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
-        process.cast_vote(CommitteeVote {
-            member_id: "MEMBER-1".to_string(),
-            vote: VoteDecision::Reject,
-            rationale: None,
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "MEMBER-1".to_string(),
+                vote: VoteDecision::Reject,
+                rationale: None,
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
-        process.cast_vote(CommitteeVote {
-            member_id: "MEMBER-2".to_string(),
-            vote: VoteDecision::Approve,
-            rationale: None,
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "MEMBER-2".to_string(),
+                vote: VoteDecision::Approve,
+                rationale: None,
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
         // Should be rejected (1/3 = 33% < 66.7%)
         assert_eq!(process.status(), ProposalStatus::Rejected);
@@ -797,7 +889,9 @@ mod tests {
         let committee = create_test_committee();
         let mut process = EQCProcess::new(proposal, committee);
 
-        process.withdraw("HEDGER-TEST", "Changed business priorities").unwrap();
+        process
+            .withdraw("HEDGER-TEST", "Changed business priorities")
+            .unwrap();
         assert_eq!(process.status(), ProposalStatus::Withdrawn);
     }
 
@@ -810,11 +904,15 @@ mod tests {
         process.proposal.status = ProposalStatus::Active;
 
         // Suspend
-        process.suspend_surface("ADMIN", "Investigation pending").unwrap();
+        process
+            .suspend_surface("ADMIN", "Investigation pending")
+            .unwrap();
         assert_eq!(process.status(), ProposalStatus::Suspended);
 
         // Delist
-        process.delist_surface("ADMIN", "Manipulation detected").unwrap();
+        process
+            .delist_surface("ADMIN", "Manipulation detected")
+            .unwrap();
         assert_eq!(process.status(), ProposalStatus::Delisted);
     }
 }

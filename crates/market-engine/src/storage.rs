@@ -1,8 +1,8 @@
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use eventindex_shared::types::*;
 use sled::{Db, Tree};
 use std::path::Path;
-use tracing::{info, debug, warn};
+use tracing::{debug, info, warn};
 
 /// Storage keys for different data types
 const ORDERS_TREE: &str = "orders";
@@ -27,15 +27,20 @@ impl MarketStorage {
         let db = sled::open(path.as_ref())
             .map_err(|e| anyhow!("Failed to open sled database: {}", e))?;
 
-        let orders = db.open_tree(ORDERS_TREE)
+        let orders = db
+            .open_tree(ORDERS_TREE)
             .map_err(|e| anyhow!("Failed to open orders tree: {}", e))?;
-        let trades = db.open_tree(TRADES_TREE)
+        let trades = db
+            .open_tree(TRADES_TREE)
             .map_err(|e| anyhow!("Failed to open trades tree: {}", e))?;
-        let positions = db.open_tree(POSITIONS_TREE)
+        let positions = db
+            .open_tree(POSITIONS_TREE)
             .map_err(|e| anyhow!("Failed to open positions tree: {}", e))?;
-        let order_books = db.open_tree(ORDER_BOOKS_TREE)
+        let order_books = db
+            .open_tree(ORDER_BOOKS_TREE)
             .map_err(|e| anyhow!("Failed to open order_books tree: {}", e))?;
-        let metadata = db.open_tree(METADATA_TREE)
+        let metadata = db
+            .open_tree(METADATA_TREE)
             .map_err(|e| anyhow!("Failed to open metadata tree: {}", e))?;
 
         info!("Market storage opened at {:?}", path.as_ref());
@@ -53,7 +58,8 @@ impl MarketStorage {
     /// Create an in-memory temporary storage (useful for testing)
     pub fn open_temporary() -> Result<Self> {
         let config = sled::Config::new().temporary(true);
-        let db = config.open()
+        let db = config
+            .open()
             .map_err(|e| anyhow!("Failed to open temporary sled database: {}", e))?;
 
         let orders = db.open_tree(ORDERS_TREE)?;
@@ -81,10 +87,11 @@ impl MarketStorage {
     /// Store an order
     pub fn store_order(&self, order: &Order) -> Result<()> {
         let key = order.id.as_bytes();
-        let value = bincode::serialize(order)
-            .map_err(|e| anyhow!("Failed to serialize order: {}", e))?;
+        let value =
+            bincode::serialize(order).map_err(|e| anyhow!("Failed to serialize order: {}", e))?;
 
-        self.orders.insert(key, value)
+        self.orders
+            .insert(key, value)
             .map_err(|e| anyhow!("Failed to store order: {}", e))?;
 
         debug!(order_id = %order.id, "Order stored");
@@ -180,10 +187,11 @@ impl MarketStorage {
     /// Store a trade
     pub fn store_trade(&self, trade: &Trade) -> Result<()> {
         let key = trade.id.as_bytes();
-        let value = bincode::serialize(trade)
-            .map_err(|e| anyhow!("Failed to serialize trade: {}", e))?;
+        let value =
+            bincode::serialize(trade).map_err(|e| anyhow!("Failed to serialize trade: {}", e))?;
 
-        self.trades.insert(key, value)
+        self.trades
+            .insert(key, value)
             .map_err(|e| anyhow!("Failed to store trade: {}", e))?;
 
         debug!(trade_id = %trade.id, "Trade stored");
@@ -244,7 +252,8 @@ impl MarketStorage {
         let value = bincode::serialize(position)
             .map_err(|e| anyhow!("Failed to serialize position: {}", e))?;
 
-        self.positions.insert(key.as_bytes(), value)
+        self.positions
+            .insert(key.as_bytes(), value)
             .map_err(|e| anyhow!("Failed to store position: {}", e))?;
 
         debug!(hedger_id = %position.hedger_id, surface_id = %position.surface_id, "Position stored");
@@ -252,7 +261,11 @@ impl MarketStorage {
     }
 
     /// Get a position
-    pub fn get_position(&self, hedger_id: &HedgerId, surface_id: &SurfaceId) -> Result<Option<Position>> {
+    pub fn get_position(
+        &self,
+        hedger_id: &HedgerId,
+        surface_id: &SurfaceId,
+    ) -> Result<Option<Position>> {
         let key = format!("{}:{}", hedger_id, surface_id);
 
         match self.positions.get(key.as_bytes())? {
@@ -340,7 +353,8 @@ impl MarketStorage {
 
     /// Flush all pending writes to disk
     pub fn flush(&self) -> Result<()> {
-        self.db.flush()
+        self.db
+            .flush()
             .map_err(|e| anyhow!("Failed to flush database: {}", e))?;
         debug!("Database flushed");
         Ok(())
@@ -478,7 +492,9 @@ mod tests {
         let retrieved = storage.get_trade(&trade.id).unwrap();
         assert!(retrieved.is_some());
 
-        let trades = storage.get_trades_by_surface(&"TEST-SURFACE".to_string()).unwrap();
+        let trades = storage
+            .get_trades_by_surface(&"TEST-SURFACE".to_string())
+            .unwrap();
         assert_eq!(trades.len(), 1);
     }
 
@@ -489,12 +505,16 @@ mod tests {
 
         storage.store_position(&position).unwrap();
 
-        let retrieved = storage.get_position(&position.hedger_id, &position.surface_id).unwrap();
+        let retrieved = storage
+            .get_position(&position.hedger_id, &position.surface_id)
+            .unwrap();
         assert!(retrieved.is_some());
         let retrieved = retrieved.unwrap();
         assert_eq!(retrieved.quantity, 100);
 
-        let positions = storage.get_positions_by_hedger(&"hedger1".to_string()).unwrap();
+        let positions = storage
+            .get_positions_by_hedger(&"hedger1".to_string())
+            .unwrap();
         assert_eq!(positions.len(), 1);
     }
 
@@ -529,10 +549,14 @@ mod tests {
         storage.store_order(&order2).unwrap();
         storage.store_order(&order3).unwrap();
 
-        let surface_a_orders = storage.get_orders_by_surface(&"SURFACE-A".to_string()).unwrap();
+        let surface_a_orders = storage
+            .get_orders_by_surface(&"SURFACE-A".to_string())
+            .unwrap();
         assert_eq!(surface_a_orders.len(), 2);
 
-        let surface_b_orders = storage.get_orders_by_surface(&"SURFACE-B".to_string()).unwrap();
+        let surface_b_orders = storage
+            .get_orders_by_surface(&"SURFACE-B".to_string())
+            .unwrap();
         assert_eq!(surface_b_orders.len(), 1);
     }
 
@@ -547,7 +571,9 @@ mod tests {
         filled_order.status = OrderStatus::Filled;
 
         let mut partial_order = create_test_order();
-        partial_order.status = OrderStatus::PartiallyFilled { filled_quantity: 50 };
+        partial_order.status = OrderStatus::PartiallyFilled {
+            filled_quantity: 50,
+        };
 
         storage.store_order(&pending_order).unwrap();
         storage.store_order(&filled_order).unwrap();

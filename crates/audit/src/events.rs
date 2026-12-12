@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use chrono::{DateTime, Utc};
 
 /// Unique identifier for audit events
 pub type AuditEventId = Uuid;
@@ -74,35 +74,43 @@ impl AuditEventType {
     /// Get the category of this event type
     pub fn category(&self) -> EventCategory {
         match self {
-            Self::SystemStart | Self::SystemStop | Self::SystemHealthCheck | Self::ConfigurationChange => {
-                EventCategory::System
-            }
-            Self::OrderPlaced | Self::OrderAccepted | Self::OrderRejected |
-            Self::OrderCancelled | Self::OrderExpired | Self::OrderModified => {
-                EventCategory::Order
-            }
-            Self::TradeExecuted | Self::TradeSettled | Self::TradeCancelled => {
-                EventCategory::Trade
-            }
-            Self::ComplianceCheck | Self::ComplianceViolation | Self::ComplianceOverride |
-            Self::PolicyUpdate | Self::AttestationSubmitted | Self::AttestationExpired => {
-                EventCategory::Compliance
-            }
-            Self::OracleFeedReceived | Self::ResolutionProposed | Self::ResolutionConfirmed |
-            Self::DisputeRaised | Self::DisputeResolved => {
-                EventCategory::Resolution
-            }
-            Self::PositionOpened | Self::PositionClosed | Self::PositionLiquidated | Self::MarginCall => {
-                EventCategory::Position
-            }
-            Self::HedgerOnboarded | Self::HedgerSuspended | Self::HedgerReinstated |
-            Self::SurfaceCreated | Self::SurfaceApproved | Self::SurfaceSuspended => {
-                EventCategory::Administrative
-            }
-            Self::AuthenticationSuccess | Self::AuthenticationFailure | Self::AuthorizationDenied |
-            Self::KeyRotation | Self::SuspiciousActivity => {
-                EventCategory::Security
-            }
+            Self::SystemStart
+            | Self::SystemStop
+            | Self::SystemHealthCheck
+            | Self::ConfigurationChange => EventCategory::System,
+            Self::OrderPlaced
+            | Self::OrderAccepted
+            | Self::OrderRejected
+            | Self::OrderCancelled
+            | Self::OrderExpired
+            | Self::OrderModified => EventCategory::Order,
+            Self::TradeExecuted | Self::TradeSettled | Self::TradeCancelled => EventCategory::Trade,
+            Self::ComplianceCheck
+            | Self::ComplianceViolation
+            | Self::ComplianceOverride
+            | Self::PolicyUpdate
+            | Self::AttestationSubmitted
+            | Self::AttestationExpired => EventCategory::Compliance,
+            Self::OracleFeedReceived
+            | Self::ResolutionProposed
+            | Self::ResolutionConfirmed
+            | Self::DisputeRaised
+            | Self::DisputeResolved => EventCategory::Resolution,
+            Self::PositionOpened
+            | Self::PositionClosed
+            | Self::PositionLiquidated
+            | Self::MarginCall => EventCategory::Position,
+            Self::HedgerOnboarded
+            | Self::HedgerSuspended
+            | Self::HedgerReinstated
+            | Self::SurfaceCreated
+            | Self::SurfaceApproved
+            | Self::SurfaceSuspended => EventCategory::Administrative,
+            Self::AuthenticationSuccess
+            | Self::AuthenticationFailure
+            | Self::AuthorizationDenied
+            | Self::KeyRotation
+            | Self::SuspiciousActivity => EventCategory::Security,
             Self::Custom { .. } => EventCategory::Custom,
         }
     }
@@ -111,11 +119,11 @@ impl AuditEventType {
     pub fn is_critical(&self) -> bool {
         matches!(
             self,
-            Self::ComplianceViolation |
-            Self::SuspiciousActivity |
-            Self::AuthorizationDenied |
-            Self::PositionLiquidated |
-            Self::MarginCall
+            Self::ComplianceViolation
+                | Self::SuspiciousActivity
+                | Self::AuthorizationDenied
+                | Self::PositionLiquidated
+                | Self::MarginCall
         )
     }
 }
@@ -472,9 +480,18 @@ mod tests {
     #[test]
     fn test_event_categories() {
         assert_eq!(AuditEventType::OrderPlaced.category(), EventCategory::Order);
-        assert_eq!(AuditEventType::TradeExecuted.category(), EventCategory::Trade);
-        assert_eq!(AuditEventType::ComplianceViolation.category(), EventCategory::Compliance);
-        assert_eq!(AuditEventType::SystemStart.category(), EventCategory::System);
+        assert_eq!(
+            AuditEventType::TradeExecuted.category(),
+            EventCategory::Trade
+        );
+        assert_eq!(
+            AuditEventType::ComplianceViolation.category(),
+            EventCategory::Compliance
+        );
+        assert_eq!(
+            AuditEventType::SystemStart.category(),
+            EventCategory::System
+        );
     }
 
     #[test]

@@ -69,7 +69,8 @@ pub trait AnalyticsStore: Send + Sync {
     ) -> AnalyticsResult<Vec<PriceObservation>>;
 
     /// Get the latest price for a surface
-    async fn get_latest_price(&self, surface_id: &str) -> AnalyticsResult<Option<PriceObservation>>;
+    async fn get_latest_price(&self, surface_id: &str)
+        -> AnalyticsResult<Option<PriceObservation>>;
 
     // ============ Probability Curves ============
 

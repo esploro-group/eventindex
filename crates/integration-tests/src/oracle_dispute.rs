@@ -14,13 +14,19 @@
 use crate::fixtures::*;
 use chrono::{Duration, Utc};
 use oracle::aggregator::{AggregationMethod, AggregatorConfig, FeedAggregator};
-use oracle::dispute::{DisputeManager, DisputeProcess, DisputeStage, DisputeStatus, DisputeWindows, PanelVotes};
+use oracle::dispute::{
+    DisputeManager, DisputeProcess, DisputeStage, DisputeStatus, DisputeWindows, PanelVotes,
+};
 use oracle::feeds::{FeedBuilder, FeedSource};
 use oracle::signing::OracleSigner;
 
 /// Convert fixture to oracle feed
 #[allow(dead_code)]
-fn fixture_to_feed(fixture: &FeedFixture, surface_id: &str, _base_time: chrono::DateTime<chrono::Utc>) -> oracle::feeds::OracleFeed {
+fn fixture_to_feed(
+    fixture: &FeedFixture,
+    surface_id: &str,
+    _base_time: chrono::DateTime<chrono::Utc>,
+) -> oracle::feeds::OracleFeed {
     let source = match fixture.source_type {
         FeedSourceType::GovApi => FeedSource::GovAPI {
             endpoint: format!("https://api.{}.gov/data", fixture.source_id),
@@ -47,9 +53,7 @@ fn fixture_to_feed(fixture: &FeedFixture, surface_id: &str, _base_time: chrono::
     FeedBuilder::new(surface_id, source)
         .value(fixture.value.clone())
         .confidence(fixture.confidence)
-        .build_with_signer(|data| {
-            signer.sign(data)
-        })
+        .build_with_signer(|data| signer.sign(data))
 }
 
 /// Test oracle aggregation with FDA approval scenario
@@ -68,7 +72,10 @@ fn test_oracle_aggregation_fda_approval() {
     // Aggregate
     let result = aggregator.aggregate(&fixture.surface_id);
 
-    assert!(result.has_consensus, "Should have consensus for FDA approval");
+    assert!(
+        result.has_consensus,
+        "Should have consensus for FDA approval"
+    );
     assert_eq!(result.source_count, fixture.feeds.len());
     // Consensus value depends on the actual aggregation logic
     assert!(result.consensus_value.is_some());
@@ -108,8 +115,14 @@ fn test_oracle_first_party_override() {
     let result = aggregator.aggregate(&fixture.surface_id);
 
     assert!(result.has_consensus);
-    assert_eq!(result.aggregation_method, AggregationMethod::FirstPartyOverride);
-    assert_eq!(result.consensus_value, Some(serde_json::json!("settlement_reached")));
+    assert_eq!(
+        result.aggregation_method,
+        AggregationMethod::FirstPartyOverride
+    );
+    assert_eq!(
+        result.consensus_value,
+        Some(serde_json::json!("settlement_reached"))
+    );
 }
 
 /// Full automated resolution workflow
@@ -132,13 +145,12 @@ fn test_automated_resolution_workflow() {
     assert!(aggregation_result.has_consensus);
 
     // Create dispute process
-    let mut process = DisputeProcess::new(
-        fixture.surface_id.clone(),
-        DisputeWindows::default(),
-    );
+    let mut process = DisputeProcess::new(fixture.surface_id.clone(), DisputeWindows::default());
 
     // Submit automated resolution
-    process.submit_automated_resolution(&aggregation_result, &signer).unwrap();
+    process
+        .submit_automated_resolution(&aggregation_result, &signer)
+        .unwrap();
 
     assert_eq!(process.status, DisputeStatus::Resolved);
     assert!(process.primary_result.is_some());
@@ -165,16 +177,17 @@ fn test_dispute_escalation_to_panel() {
 
     let aggregation_result = aggregator.aggregate(&fixture.surface_id);
 
-    let mut process = DisputeProcess::new(
-        fixture.surface_id.clone(),
-        DisputeWindows::default(),
-    );
+    let mut process = DisputeProcess::new(fixture.surface_id.clone(), DisputeWindows::default());
 
-    process.submit_automated_resolution(&aggregation_result, &signer).unwrap();
+    process
+        .submit_automated_resolution(&aggregation_result, &signer)
+        .unwrap();
 
     // File dispute
     let dispute_scenario = fixture.dispute_scenario.as_ref().unwrap();
-    process.file_dispute("hedger-123", &dispute_scenario.dispute_reason).unwrap();
+    process
+        .file_dispute("hedger-123", &dispute_scenario.dispute_reason)
+        .unwrap();
 
     assert_eq!(process.status, DisputeStatus::Disputed);
 
@@ -201,15 +214,16 @@ fn test_panel_resolution() {
 
     let aggregation_result = aggregator.aggregate(&fixture.surface_id);
 
-    let mut process = DisputeProcess::new(
-        fixture.surface_id.clone(),
-        DisputeWindows::default(),
-    );
+    let mut process = DisputeProcess::new(fixture.surface_id.clone(), DisputeWindows::default());
 
-    process.submit_automated_resolution(&aggregation_result, &signer).unwrap();
+    process
+        .submit_automated_resolution(&aggregation_result, &signer)
+        .unwrap();
 
     let dispute_scenario = fixture.dispute_scenario.as_ref().unwrap();
-    process.file_dispute("hedger-123", &dispute_scenario.dispute_reason).unwrap();
+    process
+        .file_dispute("hedger-123", &dispute_scenario.dispute_reason)
+        .unwrap();
     process.escalate().unwrap();
 
     // Panel votes
@@ -220,13 +234,15 @@ fn test_panel_resolution() {
     votes.abstentions = panel_votes_fixture.abstentions;
 
     // Submit panel resolution
-    process.submit_panel_resolution(
-        dispute_scenario.expected_final_value.clone(),
-        "panel-weather-experts",
-        &signer,
-        "Panel reviewed all weather data and confirmed Category 4".to_string(),
-        &votes,
-    ).unwrap();
+    process
+        .submit_panel_resolution(
+            dispute_scenario.expected_final_value.clone(),
+            "panel-weather-experts",
+            &signer,
+            "Panel reviewed all weather data and confirmed Category 4".to_string(),
+            &votes,
+        )
+        .unwrap();
 
     assert_eq!(process.status, DisputeStatus::Resolved);
     assert!(process.panel_result.is_some());
@@ -253,14 +269,13 @@ fn test_full_arbitration_workflow() {
     let aggregation_result = aggregator.aggregate(&fixture.surface_id);
 
     // May not have consensus due to conflicting sources
-    let mut process = DisputeProcess::new(
-        fixture.surface_id.clone(),
-        DisputeWindows::default(),
-    );
+    let mut process = DisputeProcess::new(fixture.surface_id.clone(), DisputeWindows::default());
 
     // If no consensus, still create the process for dispute
     if aggregation_result.has_consensus {
-        process.submit_automated_resolution(&aggregation_result, &signer).unwrap();
+        process
+            .submit_automated_resolution(&aggregation_result, &signer)
+            .unwrap();
     } else {
         // Simulate manual resolution submission for testing
         process.status = DisputeStatus::Resolved;
@@ -270,7 +285,9 @@ fn test_full_arbitration_workflow() {
     let dispute_scenario = fixture.dispute_scenario.as_ref().unwrap();
 
     // File dispute
-    process.file_dispute("shipper-456", &dispute_scenario.dispute_reason).unwrap();
+    process
+        .file_dispute("shipper-456", &dispute_scenario.dispute_reason)
+        .unwrap();
 
     // Escalate to panel
     process.escalate().unwrap();
@@ -283,12 +300,14 @@ fn test_full_arbitration_workflow() {
 
     // Arbitrator resolution
     let arb_decision = dispute_scenario.arbitrator_decision.as_ref().unwrap();
-    process.submit_arbitrator_resolution(
-        arb_decision.clone(),
-        "arb-infrastructure-001",
-        &signer,
-        "Arbitrator reviewed port logs and shipping data, determined 18 days".to_string(),
-    ).unwrap();
+    process
+        .submit_arbitrator_resolution(
+            arb_decision.clone(),
+            "arb-infrastructure-001",
+            &signer,
+            "Arbitrator reviewed port logs and shipping data, determined 18 days".to_string(),
+        )
+        .unwrap();
 
     assert_eq!(process.status, DisputeStatus::Finalized);
     assert!(process.arbitrator_result.is_some());
@@ -319,11 +338,14 @@ fn test_dispute_window_expiry() {
         ..Default::default()
     });
 
-    let feed = FeedBuilder::new("TEST-SURFACE", FeedSource::Newswire {
-        provider: "test".to_string(),
-        article_id: None,
-        url: None,
-    })
+    let feed = FeedBuilder::new(
+        "TEST-SURFACE",
+        FeedSource::Newswire {
+            provider: "test".to_string(),
+            article_id: None,
+            url: None,
+        },
+    )
     .value(serde_json::json!(true))
     .confidence(0.9)
     .build_with_signer(|data| signer.sign(data));
@@ -331,7 +353,9 @@ fn test_dispute_window_expiry() {
     aggregator.add_feed(feed);
     let result = aggregator.aggregate("TEST-SURFACE");
 
-    process.submit_automated_resolution(&result, &signer).unwrap();
+    process
+        .submit_automated_resolution(&result, &signer)
+        .unwrap();
 
     // Wait a moment
     std::thread::sleep(std::time::Duration::from_millis(10));
@@ -361,11 +385,14 @@ fn test_dispute_manager() {
         ..Default::default()
     });
 
-    let feed = FeedBuilder::new("SURFACE-1", FeedSource::Newswire {
-        provider: "test".to_string(),
-        article_id: None,
-        url: None,
-    })
+    let feed = FeedBuilder::new(
+        "SURFACE-1",
+        FeedSource::Newswire {
+            provider: "test".to_string(),
+            article_id: None,
+            url: None,
+        },
+    )
     .value(serde_json::json!(42))
     .confidence(0.9)
     .build_with_signer(|data| signer.sign(data));
@@ -373,7 +400,9 @@ fn test_dispute_manager() {
     aggregator.add_feed(feed);
     let result = aggregator.aggregate("SURFACE-1");
 
-    manager.submit_automated_resolution("SURFACE-1", &result).unwrap();
+    manager
+        .submit_automated_resolution("SURFACE-1", &result)
+        .unwrap();
 
     let dispute = manager.get_dispute("SURFACE-1").unwrap();
     assert_eq!(dispute.status, DisputeStatus::Resolved);
@@ -399,16 +428,18 @@ fn test_signature_verification_chain() {
 
     let aggregation_result = aggregator.aggregate(&fixture.surface_id);
 
-    let mut process = DisputeProcess::new(
-        fixture.surface_id.clone(),
-        DisputeWindows::default(),
-    );
+    let mut process = DisputeProcess::new(fixture.surface_id.clone(), DisputeWindows::default());
 
-    process.submit_automated_resolution(&aggregation_result, &signer).unwrap();
+    process
+        .submit_automated_resolution(&aggregation_result, &signer)
+        .unwrap();
 
     // Verify resolution signature
     let result = process.primary_result.as_ref().unwrap();
-    assert!(result.verify().unwrap(), "Resolution signature should verify");
+    assert!(
+        result.verify().unwrap(),
+        "Resolution signature should verify"
+    );
 
     // Verify contributing feed IDs are tracked
     assert!(!result.contributing_feeds.is_empty());
@@ -445,11 +476,15 @@ fn test_concurrent_disputes() {
 
     // All should be resolved
     let active = manager.active_disputes();
-    let resolved_count = active.iter()
+    let resolved_count = active
+        .iter()
         .filter(|d| d.status == DisputeStatus::Resolved)
         .count();
 
-    assert!(resolved_count >= 2, "At least 2 disputes should be resolved");
+    assert!(
+        resolved_count >= 2,
+        "At least 2 disputes should be resolved"
+    );
 }
 
 #[cfg(test)]
@@ -463,11 +498,14 @@ mod reliability_tests {
 
         // Add feeds from same source multiple times
         for i in 0..5 {
-            let feed = FeedBuilder::new("SURFACE-1", FeedSource::Newswire {
-                provider: "reliable-source".to_string(),
-                article_id: Some(format!("article-{}", i)),
-                url: None,
-            })
+            let feed = FeedBuilder::new(
+                "SURFACE-1",
+                FeedSource::Newswire {
+                    provider: "reliable-source".to_string(),
+                    article_id: Some(format!("article-{}", i)),
+                    url: None,
+                },
+            )
             .value(serde_json::json!(true))
             .confidence(0.9)
             .build_with_signer(|data| signer.sign(data));
@@ -480,7 +518,10 @@ mod reliability_tests {
 
         // Check that we can get all source scores
         let all_scores = aggregator.all_source_scores();
-        assert!(!all_scores.is_empty(), "Should have at least one source score");
+        assert!(
+            !all_scores.is_empty(),
+            "Should have at least one source score"
+        );
 
         // Verify the source count matches feeds added
         assert_eq!(aggregator.feed_count(), 5);

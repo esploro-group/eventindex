@@ -114,7 +114,11 @@ impl RateLimiter {
         self.requests.retain(|t| *t > one_minute_ago);
 
         // Check per-second limit
-        let recent_second = self.requests.iter().filter(|t| **t > one_second_ago).count();
+        let recent_second = self
+            .requests
+            .iter()
+            .filter(|t| **t > one_second_ago)
+            .count();
         if recent_second >= self.limits.requests_per_second as usize {
             return RateLimitResult::Exceeded {
                 limit: self.limits.requests_per_second,
@@ -200,7 +204,12 @@ impl WebhookManager {
     }
 
     /// Record delivery result
-    pub async fn record_delivery(&self, delivery_id: uuid::Uuid, success: bool, error: Option<String>) {
+    pub async fn record_delivery(
+        &self,
+        delivery_id: uuid::Uuid,
+        success: bool,
+        error: Option<String>,
+    ) {
         let mut pending = self.pending.write().await;
         if let Some(pos) = pending.iter().position(|d| d.delivery_id == delivery_id) {
             let delivery = pending.remove(pos);
@@ -396,7 +405,12 @@ impl BrokerAPIManager {
     }
 
     /// Send webhook
-    pub async fn send_webhook(&self, client_id: &str, event: WebhookEvent, data: serde_json::Value) -> Result<()> {
+    pub async fn send_webhook(
+        &self,
+        client_id: &str,
+        event: WebhookEvent,
+        data: serde_json::Value,
+    ) -> Result<()> {
         if !self.config.webhooks_enabled {
             return Ok(());
         }
@@ -466,7 +480,11 @@ impl BrokerAPIManager {
     }
 
     /// Add webhook endpoint
-    pub async fn add_webhook_endpoint(&self, client_id: &str, endpoint: WebhookEndpoint) -> Result<()> {
+    pub async fn add_webhook_endpoint(
+        &self,
+        client_id: &str,
+        endpoint: WebhookEndpoint,
+    ) -> Result<()> {
         let mut clients = self.clients.write().await;
         let client = clients
             .get_mut(client_id)
@@ -613,7 +631,11 @@ mod tests {
         let client = create_test_client("CLIENT-001");
         manager.register_client(client).await.unwrap();
 
-        assert!(manager.check_permission("CLIENT-001", "read_market_data").await);
+        assert!(
+            manager
+                .check_permission("CLIENT-001", "read_market_data")
+                .await
+        );
         assert!(manager.check_permission("CLIENT-001", "place_orders").await);
         assert!(!manager.check_permission("CLIENT-001", "admin").await);
     }
@@ -624,8 +646,16 @@ mod tests {
         let client = create_test_client("CLIENT-001");
         manager.register_client(client).await.unwrap();
 
-        assert!(manager.check_surface_access("CLIENT-001", "SURFACE-001").await);
-        assert!(!manager.check_surface_access("CLIENT-001", "SURFACE-999").await);
+        assert!(
+            manager
+                .check_surface_access("CLIENT-001", "SURFACE-001")
+                .await
+        );
+        assert!(
+            !manager
+                .check_surface_access("CLIENT-001", "SURFACE-999")
+                .await
+        );
     }
 
     #[tokio::test]
@@ -639,11 +669,20 @@ mod tests {
         let mut limiter = RateLimiter::new("test", limits);
 
         // First 2 should pass
-        assert!(matches!(limiter.check_request(), RateLimitResult::Allowed { .. }));
-        assert!(matches!(limiter.check_request(), RateLimitResult::Allowed { .. }));
+        assert!(matches!(
+            limiter.check_request(),
+            RateLimitResult::Allowed { .. }
+        ));
+        assert!(matches!(
+            limiter.check_request(),
+            RateLimitResult::Allowed { .. }
+        ));
 
         // 3rd should be rate limited
-        assert!(matches!(limiter.check_request(), RateLimitResult::Exceeded { .. }));
+        assert!(matches!(
+            limiter.check_request(),
+            RateLimitResult::Exceeded { .. }
+        ));
     }
 
     #[tokio::test]
@@ -687,7 +726,9 @@ mod tests {
         let pending = manager.get_pending().await;
         assert_eq!(pending.len(), 1);
 
-        manager.record_delivery(delivery.delivery_id, true, None).await;
+        manager
+            .record_delivery(delivery.delivery_id, true, None)
+            .await;
 
         let pending = manager.get_pending().await;
         assert!(pending.is_empty());

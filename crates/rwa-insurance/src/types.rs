@@ -487,9 +487,18 @@ mod tests {
         let formula = PayoutFormula {
             formula_type: FormulaType::Stepped {
                 steps: vec![
-                    PayoutStep { threshold: 3.0, payout: 100_000.0 },
-                    PayoutStep { threshold: 4.0, payout: 500_000.0 },
-                    PayoutStep { threshold: 5.0, payout: 1_000_000.0 },
+                    PayoutStep {
+                        threshold: 3.0,
+                        payout: 100_000.0,
+                    },
+                    PayoutStep {
+                        threshold: 4.0,
+                        payout: 500_000.0,
+                    },
+                    PayoutStep {
+                        threshold: 5.0,
+                        payout: 1_000_000.0,
+                    },
                 ],
             },
             base_payout: 0.0,

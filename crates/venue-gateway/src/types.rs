@@ -309,7 +309,10 @@ pub enum RouteCondition {
     MinOrderSize(u64),
     MaxOrderSize(u64),
     /// Time-based routing
-    TimeWindow { start: String, end: String },
+    TimeWindow {
+        start: String,
+        end: String,
+    },
     /// Order type
     OrderType(VenueOrderType),
     /// Hedger whitelist/blacklist

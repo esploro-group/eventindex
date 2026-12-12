@@ -245,8 +245,12 @@ impl ProbabilityCalculator {
         let confidence_lower = (ensemble_prob - z_score * std_error).clamp(0.0, 1.0);
         let confidence_upper = (ensemble_prob + z_score * std_error).clamp(0.0, 1.0);
 
-        let curve_points =
-            self.generate_curve_points(ensemble_prob, days_to_resolution, std_error, resolution_date);
+        let curve_points = self.generate_curve_points(
+            ensemble_prob,
+            days_to_resolution,
+            std_error,
+            resolution_date,
+        );
 
         ProbabilityCurve {
             id: Uuid::new_v4(),
@@ -309,12 +313,7 @@ impl ProbabilityCalculator {
         } else {
             // Fall back to simple market price
             let volatility = self.calculate_volatility(&historical);
-            Ok(self.calculate_from_price(
-                surface_id,
-                current_price,
-                resolution_date,
-                volatility,
-            ))
+            Ok(self.calculate_from_price(surface_id, current_price, resolution_date, volatility))
         }
     }
 
@@ -333,8 +332,8 @@ impl ProbabilityCalculator {
 
         (0..=points_count)
             .map(|i| {
-                let days_offset = (i as f64 / points_count as f64
-                    * days_to_resolution.max(1) as f64) as i32;
+                let days_offset =
+                    (i as f64 / points_count as f64 * days_to_resolution.max(1) as f64) as i32;
                 let remaining_days = days_to_resolution - days_offset;
 
                 // Probability tends toward 0 or 1 as resolution approaches
@@ -406,8 +405,8 @@ impl ProbabilityCalculator {
 
         // Calculate standard deviation of returns
         let mean: f64 = returns.iter().sum::<f64>() / returns.len() as f64;
-        let variance: f64 = returns.iter().map(|r| (r - mean).powi(2)).sum::<f64>()
-            / (returns.len() - 1) as f64;
+        let variance: f64 =
+            returns.iter().map(|r| (r - mean).powi(2)).sum::<f64>() / (returns.len() - 1) as f64;
 
         Some(variance.sqrt())
     }
@@ -475,7 +474,8 @@ mod tests {
         let resolution = Utc::now() + Duration::days(30);
 
         let historical = vec![0.60, 0.62, 0.58, 0.65, 0.63, 0.67, 0.64, 0.66, 0.68, 0.70];
-        let curve = calc.calculate_ensemble("FDA-DRUG-001", 0.65, Some(0.67), &historical, resolution);
+        let curve =
+            calc.calculate_ensemble("FDA-DRUG-001", 0.65, Some(0.67), &historical, resolution);
 
         assert_eq!(curve.method, ProbabilityMethod::Ensemble);
         // Should be weighted average of inputs

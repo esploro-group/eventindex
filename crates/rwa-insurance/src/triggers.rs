@@ -38,7 +38,9 @@ impl TriggerEngine {
 
     /// Evaluate a specific trigger
     pub async fn evaluate_trigger(&self, trigger_id: Uuid) -> Result<TriggerEvaluation> {
-        let trigger = self.triggers.get(&trigger_id)
+        let trigger = self
+            .triggers
+            .get(&trigger_id)
             .ok_or_else(|| anyhow!("Trigger not found: {}", trigger_id))?;
 
         self.evaluate(trigger).await
@@ -113,7 +115,11 @@ impl TriggerEngine {
     }
 
     /// Check if trigger conditions are met based on logical operator
-    fn check_trigger_logic(&self, results: &[ConditionResult], operator: &ConditionOperator) -> bool {
+    fn check_trigger_logic(
+        &self,
+        results: &[ConditionResult],
+        operator: &ConditionOperator,
+    ) -> bool {
         if results.is_empty() {
             return false;
         }
@@ -205,7 +211,8 @@ impl TriggerEngine {
             })
         };
 
-        let category = noaa_data.get("category")
+        let category = noaa_data
+            .get("category")
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as u8;
 
@@ -236,11 +243,13 @@ impl TriggerEngine {
             })
         };
 
-        let duration = iso_data.get("duration_hours")
+        let duration = iso_data
+            .get("duration_hours")
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as u32;
 
-        let affected = iso_data.get("affected_customers")
+        let affected = iso_data
+            .get("affected_customers")
             .and_then(|v| v.as_u64())
             .unwrap_or(0);
 
@@ -265,7 +274,10 @@ impl TriggerEngine {
     }
 
     /// Evaluate port congestion condition
-    async fn evaluate_congestion(&self, condition: &CongestionCondition) -> Result<ConditionResult> {
+    async fn evaluate_congestion(
+        &self,
+        condition: &CongestionCondition,
+    ) -> Result<ConditionResult> {
         let port_data = if let Some(client) = self.data_feeds.get("port") {
             client.fetch_current(&condition.port_id).await?
         } else {
@@ -275,11 +287,13 @@ impl TriggerEngine {
             })
         };
 
-        let duration = port_data.get("duration_days")
+        let duration = port_data
+            .get("duration_days")
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as u32;
 
-        let severity_str = port_data.get("severity")
+        let severity_str = port_data
+            .get("severity")
             .and_then(|v| v.as_str())
             .unwrap_or("Low");
 
@@ -309,7 +323,10 @@ impl TriggerEngine {
     }
 
     /// Evaluate temperature condition
-    async fn evaluate_temperature(&self, condition: &TemperatureCondition) -> Result<ConditionResult> {
+    async fn evaluate_temperature(
+        &self,
+        condition: &TemperatureCondition,
+    ) -> Result<ConditionResult> {
         let weather_data = if let Some(client) = self.data_feeds.get("noaa") {
             client.fetch_current(&condition.location.name).await?
         } else {
@@ -319,11 +336,13 @@ impl TriggerEngine {
             })
         };
 
-        let temp = weather_data.get("temperature_celsius")
+        let temp = weather_data
+            .get("temperature_celsius")
             .and_then(|v| v.as_f64())
             .unwrap_or(20.0);
 
-        let consecutive = weather_data.get("consecutive_days")
+        let consecutive = weather_data
+            .get("consecutive_days")
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as u32;
 
@@ -354,7 +373,10 @@ impl TriggerEngine {
     }
 
     /// Evaluate precipitation condition
-    async fn evaluate_precipitation(&self, condition: &PrecipitationCondition) -> Result<ConditionResult> {
+    async fn evaluate_precipitation(
+        &self,
+        condition: &PrecipitationCondition,
+    ) -> Result<ConditionResult> {
         let weather_data = if let Some(client) = self.data_feeds.get("noaa") {
             client.fetch_current(&condition.location.name).await?
         } else {
@@ -364,7 +386,8 @@ impl TriggerEngine {
             })
         };
 
-        let precip = weather_data.get("precipitation_mm")
+        let precip = weather_data
+            .get("precipitation_mm")
             .and_then(|v| v.as_f64())
             .unwrap_or(0.0);
 
@@ -415,9 +438,7 @@ impl TriggerEngine {
             serde_json::json!({})
         };
 
-        let actual_value = data.get(&condition.field)
-            .cloned()
-            .unwrap_or(Value::Null);
+        let actual_value = data.get(&condition.field).cloned().unwrap_or(Value::Null);
 
         let met = self.compare_values(&actual_value, &condition.threshold, &condition.operator);
 
@@ -431,7 +452,12 @@ impl TriggerEngine {
     }
 
     /// Compare values based on operator
-    fn compare_values(&self, actual: &Value, threshold: &Value, operator: &ComparisonOperator) -> bool {
+    fn compare_values(
+        &self,
+        actual: &Value,
+        threshold: &Value,
+        operator: &ComparisonOperator,
+    ) -> bool {
         match operator {
             ComparisonOperator::Equal => actual == threshold,
             ComparisonOperator::NotEqual => actual != threshold,
@@ -441,9 +467,7 @@ impl TriggerEngine {
             ComparisonOperator::GreaterOrEqual => {
                 self.compare_numeric(actual, threshold, |a, b| a >= b)
             }
-            ComparisonOperator::LessThan => {
-                self.compare_numeric(actual, threshold, |a, b| a < b)
-            }
+            ComparisonOperator::LessThan => self.compare_numeric(actual, threshold, |a, b| a < b),
             ComparisonOperator::LessOrEqual => {
                 self.compare_numeric(actual, threshold, |a, b| a <= b)
             }
@@ -469,8 +493,12 @@ impl TriggerEngine {
     where
         F: Fn(f64, f64) -> bool,
     {
-        let a = actual.as_f64().or_else(|| actual.as_i64().map(|v| v as f64));
-        let b = threshold.as_f64().or_else(|| threshold.as_i64().map(|v| v as f64));
+        let a = actual
+            .as_f64()
+            .or_else(|| actual.as_i64().map(|v| v as f64));
+        let b = threshold
+            .as_f64()
+            .or_else(|| threshold.as_i64().map(|v| v as f64));
 
         match (a, b) {
             (Some(a), Some(b)) => cmp(a, b),
@@ -479,7 +507,11 @@ impl TriggerEngine {
     }
 
     /// Create a claim from a triggered evaluation
-    pub fn create_claim(&self, trigger: &ParametricTrigger, evaluation: TriggerEvaluation) -> Option<Claim> {
+    pub fn create_claim(
+        &self,
+        trigger: &ParametricTrigger,
+        evaluation: TriggerEvaluation,
+    ) -> Option<Claim> {
         if !evaluation.triggered {
             return None;
         }
@@ -557,7 +589,11 @@ impl DataFeedClient for MockDataFeed {
         _from: DateTime<Utc>,
         _to: DateTime<Utc>,
     ) -> Result<Vec<Value>> {
-        Ok(vec![self.data.get(location).cloned().unwrap_or(Value::Null)])
+        Ok(vec![self
+            .data
+            .get(location)
+            .cloned()
+            .unwrap_or(Value::Null)])
     }
 
     fn name(&self) -> &str {
@@ -595,9 +631,18 @@ mod tests {
             payout_formula: PayoutFormula {
                 formula_type: FormulaType::Stepped {
                     steps: vec![
-                        PayoutStep { threshold: 3.0, payout: 100_000.0 },
-                        PayoutStep { threshold: 4.0, payout: 500_000.0 },
-                        PayoutStep { threshold: 5.0, payout: 1_000_000.0 },
+                        PayoutStep {
+                            threshold: 3.0,
+                            payout: 100_000.0,
+                        },
+                        PayoutStep {
+                            threshold: 4.0,
+                            payout: 500_000.0,
+                        },
+                        PayoutStep {
+                            threshold: 5.0,
+                            payout: 1_000_000.0,
+                        },
                     ],
                 },
                 base_payout: 0.0,
@@ -628,12 +673,14 @@ mod tests {
         let mut engine = TriggerEngine::new();
 
         // Register mock NOAA feed with hurricane data
-        let noaa_feed = MockDataFeed::new("noaa")
-            .with_data("Florida", serde_json::json!({
+        let noaa_feed = MockDataFeed::new("noaa").with_data(
+            "Florida",
+            serde_json::json!({
                 "category": 4,
                 "wind_speed_mph": 150,
                 "region": "Florida"
-            }));
+            }),
+        );
         engine.register_feed("noaa", Box::new(noaa_feed));
 
         let trigger = create_test_trigger();
@@ -664,12 +711,14 @@ mod tests {
         let mut engine = TriggerEngine::new();
 
         // Only temperature condition met
-        let noaa_feed = MockDataFeed::new("noaa")
-            .with_data("Florida", serde_json::json!({
+        let noaa_feed = MockDataFeed::new("noaa").with_data(
+            "Florida",
+            serde_json::json!({
                 "category": 1,  // Below threshold
                 "temperature_celsius": 40.0,
                 "consecutive_days": 3
-            }));
+            }),
+        );
         engine.register_feed("noaa", Box::new(noaa_feed));
 
         let eval = engine.evaluate(&trigger).await.unwrap();
@@ -682,11 +731,13 @@ mod tests {
     async fn test_claim_creation() {
         let mut engine = TriggerEngine::new();
 
-        let noaa_feed = MockDataFeed::new("noaa")
-            .with_data("Florida", serde_json::json!({
+        let noaa_feed = MockDataFeed::new("noaa").with_data(
+            "Florida",
+            serde_json::json!({
                 "category": 5,
                 "wind_speed_mph": 180
-            }));
+            }),
+        );
         engine.register_feed("noaa", Box::new(noaa_feed));
 
         let trigger = create_test_trigger();
@@ -787,13 +838,11 @@ mod tests {
             max_payout: 200_000.0,
             currency: "USD".to_string(),
             deductible: 0.0,
-            scaling_factors: vec![
-                ScalingFactor {
-                    name: "severity".to_string(),
-                    multiplier: 1.5,
-                    condition: None, // Always apply
-                },
-            ],
+            scaling_factors: vec![ScalingFactor {
+                name: "severity".to_string(),
+                multiplier: 1.5,
+                condition: None, // Always apply
+            }],
         };
 
         let payout = engine.calculate_payout(&formula, &[]);

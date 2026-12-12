@@ -358,7 +358,11 @@ mod tests {
         println!("Baseline metrics: {:?}", metrics);
         assert!(metrics.total_requests > 0);
         // Allow some validation failures due to edge cases
-        assert!(metrics.success_rate() >= 0.95, "Success rate {} should be >= 0.95", metrics.success_rate());
+        assert!(
+            metrics.success_rate() >= 0.95,
+            "Success rate {} should be >= 0.95",
+            metrics.success_rate()
+        );
     }
 
     #[test]
@@ -366,8 +370,14 @@ mod tests {
         let test = QuoteGenerationTest::new(10000);
         let (duration, throughput) = test.run();
 
-        println!("Quote generation: {:?} for 10000 quotes, throughput: {:.0} quotes/sec", duration, throughput);
-        assert!(throughput > 100000.0, "Should generate at least 100k quotes/sec");
+        println!(
+            "Quote generation: {:?} for 10000 quotes, throughput: {:.0} quotes/sec",
+            duration, throughput
+        );
+        assert!(
+            throughput > 100000.0,
+            "Should generate at least 100k quotes/sec"
+        );
     }
 
     #[test]
@@ -375,9 +385,16 @@ mod tests {
         let mut test = ValidationThroughputTest::new(10000);
         let (duration, throughput, valid_rate) = test.run();
 
-        println!("Validation: {:?} for 10000 validations, throughput: {:.0}/sec, valid rate: {:.2}%",
-            duration, throughput, valid_rate * 100.0);
-        assert!(throughput > 10000.0, "Should validate at least 10k quotes/sec");
+        println!(
+            "Validation: {:?} for 10000 validations, throughput: {:.0}/sec, valid rate: {:.2}%",
+            duration,
+            throughput,
+            valid_rate * 100.0
+        );
+        assert!(
+            throughput > 10000.0,
+            "Should validate at least 10k quotes/sec"
+        );
         assert!(valid_rate > 0.99, "Most quotes should be valid");
     }
 
@@ -389,7 +406,10 @@ mod tests {
         println!("Concurrent load metrics: {:?}", metrics);
         assert_eq!(metrics.total_requests, 4000);
         assert!(metrics.success_rate() > 0.99);
-        assert!(metrics.requests_per_second > 10000.0, "Should handle >10k req/sec");
+        assert!(
+            metrics.requests_per_second > 10000.0,
+            "Should handle >10k req/sec"
+        );
     }
 
     #[test]

@@ -1,8 +1,8 @@
 use crate::policy::*;
+use chrono::{DateTime, Utc};
 use eventindex_shared::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use chrono::{DateTime, Utc};
 use tracing::{debug, info, warn};
 
 /// Result of a compliance check
@@ -174,10 +174,7 @@ impl ComplianceChecker {
 
     /// Update the policy graph
     pub fn update_policy(&mut self, policy: PolicyGraph) {
-        info!(
-            version = policy.version,
-            "Updating compliance policy"
-        );
+        info!(version = policy.version, "Updating compliance policy");
         self.policy = policy;
     }
 
@@ -380,7 +377,8 @@ impl ComplianceChecker {
                 Some(ComplianceViolation {
                     violation_type: ViolationType::InsufficientTier,
                     severity: ViolationSeverity::Error,
-                    description: "Tier 3 accounts are read-only and cannot place orders".to_string(),
+                    description: "Tier 3 accounts are read-only and cannot place orders"
+                        .to_string(),
                     policy_node_id: None,
                     details: {
                         let mut d = HashMap::new();
@@ -488,12 +486,18 @@ impl ComplianceChecker {
     }
 
     /// Check MNPI attestation requirements
-    fn check_mnpi_attestation(&self, context: &ComplianceContext) -> Option<AttestationRequirement> {
+    fn check_mnpi_attestation(
+        &self,
+        context: &ComplianceContext,
+    ) -> Option<AttestationRequirement> {
         let config = &self.policy.mnpi_config;
 
         // Check if MNPI attestation is required
         let needs_attestation = config.require_pre_order_attestation
-            && (config.covered_roles.iter().any(|r| context.hedger.roles.contains(r))
+            && (config
+                .covered_roles
+                .iter()
+                .any(|r| context.hedger.roles.contains(r))
                 || config.enhanced_surfaces.contains(&context.surface.id));
 
         if needs_attestation {
@@ -524,7 +528,8 @@ impl ComplianceChecker {
                 warning_type: "POSITION_LIMIT_WARNING".to_string(),
                 message: format!(
                     "Position approaching limit ({}% utilized)",
-                    (current_position + context.order.quantity) * 100 / limits.max_position_per_surface
+                    (current_position + context.order.quantity) * 100
+                        / limits.max_position_per_surface
                 ),
                 details: HashMap::new(),
             });
@@ -619,7 +624,10 @@ mod tests {
 
         assert!(!result.approved);
         assert_eq!(result.violations.len(), 1);
-        assert_eq!(result.violations[0].violation_type, ViolationType::TaxonomyBlock);
+        assert_eq!(
+            result.violations[0].violation_type,
+            ViolationType::TaxonomyBlock
+        );
     }
 
     #[test]
@@ -631,7 +639,10 @@ mod tests {
         let result = checker.check(&context);
 
         assert!(!result.approved);
-        assert_eq!(result.violations[0].violation_type, ViolationType::RetailBlock);
+        assert_eq!(
+            result.violations[0].violation_type,
+            ViolationType::RetailBlock
+        );
     }
 
     #[test]
@@ -723,7 +734,10 @@ mod tests {
 
         // Should be approved (institutional) but with disclosures
         assert!(result.approved);
-        assert!(result.warnings.iter().any(|w| w.warning_type == "REQUIRED_DISCLOSURE"));
+        assert!(result
+            .warnings
+            .iter()
+            .any(|w| w.warning_type == "REQUIRED_DISCLOSURE"));
     }
 
     #[test]

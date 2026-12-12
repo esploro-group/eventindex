@@ -1,7 +1,7 @@
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 use std::collections::HashMap;
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -237,7 +237,7 @@ impl Config {
     /// Load configuration from TOML file
     pub fn load<P: AsRef<Path>>(path: P) -> Result<Self> {
         let path = path.as_ref();
-        
+
         if !path.exists() {
             // Create default configuration file
             let default_config = Config::default();
@@ -250,10 +250,10 @@ impl Config {
         let content = std::fs::read_to_string(path)?;
         let config: Config = toml::from_str(&content)
             .map_err(|e| anyhow!("Failed to parse configuration file: {}", e))?;
-        
+
         // Validate configuration
         config.validate()?;
-        
+
         Ok(config)
     }
 
@@ -291,27 +291,41 @@ impl Config {
     #[allow(dead_code)]
     pub fn get_module_config<T>(&self, module_name: &str) -> Option<&T> {
         match module_name {
-            "market-engine" => self.modules.market_engine.as_ref().map(|c| unsafe { 
-                std::mem::transmute::<&MarketEngineConfig, &T>(c) 
-            }),
-            "compliance-router" => self.modules.compliance_router.as_ref().map(|c| unsafe { 
-                std::mem::transmute::<&ComplianceRouterConfig, &T>(c) 
-            }),
-            "oracle" => self.modules.oracle.as_ref().map(|c| unsafe { 
-                std::mem::transmute::<&OracleConfig, &T>(c) 
-            }),
-            "data-engine" => self.modules.data_engine.as_ref().map(|c| unsafe { 
-                std::mem::transmute::<&DataEngineConfig, &T>(c) 
-            }),
-            "api-gateway" => self.modules.api_gateway.as_ref().map(|c| unsafe { 
-                std::mem::transmute::<&ApiGatewayConfig, &T>(c) 
-            }),
-            "audit" => self.modules.audit.as_ref().map(|c| unsafe { 
-                std::mem::transmute::<&AuditConfig, &T>(c) 
-            }),
-            "reporting" => self.modules.reporting.as_ref().map(|c| unsafe { 
-                std::mem::transmute::<&ReportingConfig, &T>(c) 
-            }),
+            "market-engine" => self
+                .modules
+                .market_engine
+                .as_ref()
+                .map(|c| unsafe { std::mem::transmute::<&MarketEngineConfig, &T>(c) }),
+            "compliance-router" => self
+                .modules
+                .compliance_router
+                .as_ref()
+                .map(|c| unsafe { std::mem::transmute::<&ComplianceRouterConfig, &T>(c) }),
+            "oracle" => self
+                .modules
+                .oracle
+                .as_ref()
+                .map(|c| unsafe { std::mem::transmute::<&OracleConfig, &T>(c) }),
+            "data-engine" => self
+                .modules
+                .data_engine
+                .as_ref()
+                .map(|c| unsafe { std::mem::transmute::<&DataEngineConfig, &T>(c) }),
+            "api-gateway" => self
+                .modules
+                .api_gateway
+                .as_ref()
+                .map(|c| unsafe { std::mem::transmute::<&ApiGatewayConfig, &T>(c) }),
+            "audit" => self
+                .modules
+                .audit
+                .as_ref()
+                .map(|c| unsafe { std::mem::transmute::<&AuditConfig, &T>(c) }),
+            "reporting" => self
+                .modules
+                .reporting
+                .as_ref()
+                .map(|c| unsafe { std::mem::transmute::<&ReportingConfig, &T>(c) }),
             _ => None,
         }
     }

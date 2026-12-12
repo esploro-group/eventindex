@@ -1,8 +1,8 @@
-use crate::feeds::{FeedId, ResolutionValue};
-use crate::signing::{OracleSigner, verify_signature};
 use crate::aggregator::AggregationResult;
-use anyhow::{Result, anyhow};
-use chrono::{DateTime, Utc, Duration};
+use crate::feeds::{FeedId, ResolutionValue};
+use crate::signing::{verify_signature, OracleSigner};
+use anyhow::{anyhow, Result};
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tracing::info;
@@ -224,8 +224,8 @@ pub struct DisputeWindows {
 impl Default for DisputeWindows {
     fn default() -> Self {
         Self {
-            automated_hours: 24,  // 24 hours to dispute T+0
-            panel_hours: 48,      // 48 hours to dispute T+X
+            automated_hours: 24, // 24 hours to dispute T+0
+            panel_hours: 48,     // 48 hours to dispute T+X
             arbitrator_final: true,
         }
     }
@@ -265,7 +265,9 @@ impl DisputeProcess {
             return Err(anyhow!("Cannot submit resolution: no consensus reached"));
         }
 
-        let value = aggregation.consensus_value.clone()
+        let value = aggregation
+            .consensus_value
+            .clone()
             .ok_or_else(|| anyhow!("No consensus value available"))?;
 
         let result = ResolutionResult::new(
@@ -284,17 +286,18 @@ impl DisputeProcess {
 
         self.primary_result = Some(result);
         self.status = DisputeStatus::Resolved;
-        self.window_expires_at = Some(
-            Utc::now() + Duration::hours(self.dispute_windows.automated_hours)
-        );
+        self.window_expires_at =
+            Some(Utc::now() + Duration::hours(self.dispute_windows.automated_hours));
 
         self.add_event(DisputeEventType::ResolutionSubmitted, "system", None);
-        self.add_event(DisputeEventType::DisputeWindowOpened, "system", Some(
-            serde_json::json!({
+        self.add_event(
+            DisputeEventType::DisputeWindowOpened,
+            "system",
+            Some(serde_json::json!({
                 "expires_at": self.window_expires_at,
                 "hours": self.dispute_windows.automated_hours
-            })
-        ));
+            })),
+        );
 
         info!(
             surface_id = %self.surface_id,
@@ -321,9 +324,11 @@ impl DisputeProcess {
         }
 
         self.status = DisputeStatus::Disputed;
-        self.add_event(DisputeEventType::DisputeFiled, actor, Some(
-            serde_json::json!({ "reason": reason })
-        ));
+        self.add_event(
+            DisputeEventType::DisputeFiled,
+            actor,
+            Some(serde_json::json!({ "reason": reason })),
+        );
 
         info!(
             surface_id = %self.surface_id,
@@ -341,7 +346,9 @@ impl DisputeProcess {
             return Err(anyhow!("Cannot escalate: dispute not in disputed status"));
         }
 
-        let next_stage = self.current_stage.next()
+        let next_stage = self
+            .current_stage
+            .next()
             .ok_or_else(|| anyhow!("Already at final stage, cannot escalate"))?;
 
         self.current_stage = next_stage;
@@ -394,23 +401,26 @@ impl DisputeProcess {
 
         self.panel_result = Some(result);
         self.status = DisputeStatus::Resolved;
-        self.window_expires_at = Some(
-            Utc::now() + Duration::hours(self.dispute_windows.panel_hours)
-        );
+        self.window_expires_at =
+            Some(Utc::now() + Duration::hours(self.dispute_windows.panel_hours));
 
-        self.add_event(DisputeEventType::PanelResolved, panel_id, Some(
-            serde_json::json!({
+        self.add_event(
+            DisputeEventType::PanelResolved,
+            panel_id,
+            Some(serde_json::json!({
                 "votes_for": votes.votes_for,
                 "votes_against": votes.votes_against,
                 "abstentions": votes.abstentions
-            })
-        ));
-        self.add_event(DisputeEventType::DisputeWindowOpened, "system", Some(
-            serde_json::json!({
+            })),
+        );
+        self.add_event(
+            DisputeEventType::DisputeWindowOpened,
+            "system",
+            Some(serde_json::json!({
                 "expires_at": self.window_expires_at,
                 "hours": self.dispute_windows.panel_hours
-            })
-        ));
+            })),
+        );
 
         info!(
             surface_id = %self.surface_id,
@@ -489,7 +499,8 @@ impl DisputeProcess {
         }
 
         // Return the most recent valid resolution
-        self.arbitrator_result.as_ref()
+        self.arbitrator_result
+            .as_ref()
             .or(self.panel_result.as_ref())
             .or(self.primary_result.as_ref())
     }
@@ -647,10 +658,7 @@ impl DisputeManager {
 
     /// Create a new dispute process for a surface
     pub fn create_dispute(&mut self, surface_id: &str) -> &mut DisputeProcess {
-        let process = DisputeProcess::new(
-            surface_id.to_string(),
-            self.default_windows.clone(),
-        );
+        let process = DisputeProcess::new(surface_id.to_string(), self.default_windows.clone());
         self.disputes.insert(surface_id.to_string(), process);
         self.disputes.get_mut(surface_id).unwrap()
     }
@@ -671,7 +679,9 @@ impl DisputeManager {
         surface_id: &str,
         aggregation: &AggregationResult,
     ) -> Result<()> {
-        let dispute = self.disputes.get_mut(surface_id)
+        let dispute = self
+            .disputes
+            .get_mut(surface_id)
             .ok_or_else(|| anyhow!("No dispute process for surface: {}", surface_id))?;
 
         dispute.submit_automated_resolution(aggregation, &self.system_signer)
@@ -690,16 +700,12 @@ impl DisputeManager {
 
     /// Get all active disputes
     pub fn active_disputes(&self) -> Vec<&DisputeProcess> {
-        self.disputes.values()
-            .filter(|d| !d.is_final())
-            .collect()
+        self.disputes.values().filter(|d| !d.is_final()).collect()
     }
 
     /// Get all finalized disputes
     pub fn finalized_disputes(&self) -> Vec<&DisputeProcess> {
-        self.disputes.values()
-            .filter(|d| d.is_final())
-            .collect()
+        self.disputes.values().filter(|d| d.is_final()).collect()
     }
 }
 
@@ -742,7 +748,9 @@ mod tests {
         let mut process = DisputeProcess::new("SURFACE-1".to_string(), DisputeWindows::default());
 
         let aggregation = create_test_aggregation(true);
-        process.submit_automated_resolution(&aggregation, &signer).unwrap();
+        process
+            .submit_automated_resolution(&aggregation, &signer)
+            .unwrap();
 
         assert_eq!(process.status, DisputeStatus::Resolved);
         assert!(process.primary_result.is_some());
@@ -759,12 +767,19 @@ mod tests {
         let mut process = DisputeProcess::new("SURFACE-1".to_string(), DisputeWindows::default());
 
         let aggregation = create_test_aggregation(true);
-        process.submit_automated_resolution(&aggregation, &signer).unwrap();
+        process
+            .submit_automated_resolution(&aggregation, &signer)
+            .unwrap();
 
-        process.file_dispute("user-123", "I disagree with this resolution").unwrap();
+        process
+            .file_dispute("user-123", "I disagree with this resolution")
+            .unwrap();
 
         assert_eq!(process.status, DisputeStatus::Disputed);
-        assert!(process.events.iter().any(|e| e.event_type == DisputeEventType::DisputeFiled));
+        assert!(process
+            .events
+            .iter()
+            .any(|e| e.event_type == DisputeEventType::DisputeFiled));
     }
 
     #[test]
@@ -773,7 +788,9 @@ mod tests {
         let mut process = DisputeProcess::new("SURFACE-1".to_string(), DisputeWindows::default());
 
         let aggregation = create_test_aggregation(true);
-        process.submit_automated_resolution(&aggregation, &signer).unwrap();
+        process
+            .submit_automated_resolution(&aggregation, &signer)
+            .unwrap();
         process.file_dispute("user-123", "Dispute reason").unwrap();
         process.escalate().unwrap();
 
@@ -788,7 +805,9 @@ mod tests {
 
         // Go through stages
         let aggregation = create_test_aggregation(true);
-        process.submit_automated_resolution(&aggregation, &signer).unwrap();
+        process
+            .submit_automated_resolution(&aggregation, &signer)
+            .unwrap();
         process.file_dispute("user-123", "Dispute").unwrap();
         process.escalate().unwrap();
 
@@ -798,17 +817,22 @@ mod tests {
         votes.votes_against = 1;
         votes.panel_size = 5;
 
-        process.submit_panel_resolution(
-            serde_json::json!(false),
-            "panel-1",
-            &signer,
-            "Panel determined the resolution should be false".to_string(),
-            &votes,
-        ).unwrap();
+        process
+            .submit_panel_resolution(
+                serde_json::json!(false),
+                "panel-1",
+                &signer,
+                "Panel determined the resolution should be false".to_string(),
+                &votes,
+            )
+            .unwrap();
 
         assert_eq!(process.status, DisputeStatus::Resolved);
         assert!(process.panel_result.is_some());
-        assert_eq!(process.panel_result.as_ref().unwrap().value, serde_json::json!(false));
+        assert_eq!(
+            process.panel_result.as_ref().unwrap().value,
+            serde_json::json!(false)
+        );
     }
 
     #[test]
@@ -820,12 +844,14 @@ mod tests {
         process.current_stage = DisputeStage::Arbitrator;
         process.status = DisputeStatus::Escalated;
 
-        process.submit_arbitrator_resolution(
-            serde_json::json!(true),
-            "arb-1",
-            &signer,
-            "Final arbitration decision".to_string(),
-        ).unwrap();
+        process
+            .submit_arbitrator_resolution(
+                serde_json::json!(true),
+                "arb-1",
+                &signer,
+                "Final arbitration decision".to_string(),
+            )
+            .unwrap();
 
         assert_eq!(process.status, DisputeStatus::Finalized);
         assert!(process.arbitrator_result.is_some());
@@ -845,7 +871,9 @@ mod tests {
         );
 
         let aggregation = create_test_aggregation(true);
-        process.submit_automated_resolution(&aggregation, &signer).unwrap();
+        process
+            .submit_automated_resolution(&aggregation, &signer)
+            .unwrap();
 
         // Wait a moment and check expiry
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -875,7 +903,9 @@ mod tests {
         assert!(manager.get_dispute("SURFACE-1").is_some());
 
         let aggregation = create_test_aggregation(true);
-        manager.submit_automated_resolution("SURFACE-1", &aggregation).unwrap();
+        manager
+            .submit_automated_resolution("SURFACE-1", &aggregation)
+            .unwrap();
 
         let dispute = manager.get_dispute("SURFACE-1").unwrap();
         assert_eq!(dispute.status, DisputeStatus::Resolved);
@@ -894,7 +924,9 @@ mod tests {
         );
 
         let aggregation = create_test_aggregation(true);
-        process.submit_automated_resolution(&aggregation, &signer).unwrap();
+        process
+            .submit_automated_resolution(&aggregation, &signer)
+            .unwrap();
 
         // Before finalization
         assert!(process.final_resolution().is_none());
@@ -929,7 +961,9 @@ mod tests {
         let mut process = DisputeProcess::new("SURFACE-1".to_string(), DisputeWindows::default());
 
         let aggregation = create_test_aggregation(true);
-        process.submit_automated_resolution(&aggregation, &signer).unwrap();
+        process
+            .submit_automated_resolution(&aggregation, &signer)
+            .unwrap();
 
         // Try to escalate without filing dispute
         let result = process.escalate();

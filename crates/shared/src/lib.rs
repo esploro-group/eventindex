@@ -1,11 +1,11 @@
-pub mod types;
-pub mod messages;
 pub mod crypto;
 pub mod errors;
+pub mod messages;
 pub mod module;
+pub mod types;
 
-pub use types::*;
-pub use messages::*;
 pub use crypto::*;
 pub use errors::*;
+pub use messages::*;
 pub use module::*;
+pub use types::*;

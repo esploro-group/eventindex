@@ -1,10 +1,10 @@
-use anyhow::{Result, anyhow};
+use crate::feeds::{FeedVerification, OracleFeed};
+use anyhow::{anyhow, Result};
 use ed25519_dalek::{
-    Signature, Signer, SigningKey, Verifier, VerifyingKey,
-    PUBLIC_KEY_LENGTH, SECRET_KEY_LENGTH, SIGNATURE_LENGTH,
+    Signature, Signer, SigningKey, Verifier, VerifyingKey, PUBLIC_KEY_LENGTH, SECRET_KEY_LENGTH,
+    SIGNATURE_LENGTH,
 };
 use rand::rngs::OsRng;
-use crate::feeds::{OracleFeed, FeedVerification};
 use tracing::{debug, warn};
 
 /// Oracle signer for creating and verifying feed signatures
@@ -36,7 +36,8 @@ impl OracleSigner {
             ));
         }
 
-        let secret_bytes: [u8; SECRET_KEY_LENGTH] = secret_key.try_into()
+        let secret_bytes: [u8; SECRET_KEY_LENGTH] = secret_key
+            .try_into()
             .map_err(|_| anyhow!("Failed to convert secret key bytes"))?;
 
         let signing_key = SigningKey::from_bytes(&secret_bytes);
@@ -50,8 +51,7 @@ impl OracleSigner {
 
     /// Create a signer from hex-encoded secret key
     pub fn from_hex(hex_key: &str) -> Result<Self> {
-        let secret_key = hex::decode(hex_key)
-            .map_err(|e| anyhow!("Invalid hex key: {}", e))?;
+        let secret_key = hex::decode(hex_key).map_err(|e| anyhow!("Invalid hex key: {}", e))?;
         Self::from_secret_key(&secret_key)
     }
 
@@ -111,14 +111,18 @@ pub fn verify_feed_signature(feed: &OracleFeed) -> Result<bool> {
         return Ok(false);
     }
 
-    let public_bytes: [u8; PUBLIC_KEY_LENGTH] = feed.signer_key.as_slice()
+    let public_bytes: [u8; PUBLIC_KEY_LENGTH] = feed
+        .signer_key
+        .as_slice()
         .try_into()
         .map_err(|_| anyhow!("Invalid public key length"))?;
 
     let verifying_key = VerifyingKey::from_bytes(&public_bytes)
         .map_err(|e| anyhow!("Invalid public key: {}", e))?;
 
-    let sig_bytes: [u8; SIGNATURE_LENGTH] = feed.signature.as_slice()
+    let sig_bytes: [u8; SIGNATURE_LENGTH] = feed
+        .signature
+        .as_slice()
         .try_into()
         .map_err(|_| anyhow!("Invalid signature length"))?;
 
@@ -141,13 +145,15 @@ pub fn verify_signature(data: &[u8], signature: &[u8], public_key: &[u8]) -> Res
         return Ok(false);
     }
 
-    let public_bytes: [u8; PUBLIC_KEY_LENGTH] = public_key.try_into()
+    let public_bytes: [u8; PUBLIC_KEY_LENGTH] = public_key
+        .try_into()
         .map_err(|_| anyhow!("Invalid public key length"))?;
 
     let verifying_key = VerifyingKey::from_bytes(&public_bytes)
         .map_err(|e| anyhow!("Invalid public key: {}", e))?;
 
-    let sig_bytes: [u8; SIGNATURE_LENGTH] = signature.try_into()
+    let sig_bytes: [u8; SIGNATURE_LENGTH] = signature
+        .try_into()
         .map_err(|_| anyhow!("Invalid signature length"))?;
 
     let sig = Signature::from_bytes(&sig_bytes);
@@ -173,7 +179,9 @@ pub fn verify_feed(feed: &OracleFeed, allowed_keys: Option<&[Vec<u8>]>) -> FeedV
             warn!(feed_id = %feed.feed_id, "Invalid signature");
         }
         Err(e) => {
-            verification.errors.push(format!("Signature verification error: {}", e));
+            verification
+                .errors
+                .push(format!("Signature verification error: {}", e));
             warn!(feed_id = %feed.feed_id, error = %e, "Signature verification error");
         }
     }
@@ -183,7 +191,9 @@ pub fn verify_feed(feed: &OracleFeed, allowed_keys: Option<&[Vec<u8>]>) -> FeedV
         if keys.iter().any(|k| k == &feed.signer_key) {
             verification.valid_source = true;
         } else {
-            verification.errors.push("Signer not in allowed keys".to_string());
+            verification
+                .errors
+                .push("Signer not in allowed keys".to_string());
         }
     } else {
         // No key whitelist, source check passes
@@ -195,7 +205,9 @@ pub fn verify_feed(feed: &OracleFeed, allowed_keys: Option<&[Vec<u8>]>) -> FeedV
     if feed.timestamp <= now {
         verification.valid_timestamp = true;
     } else {
-        verification.errors.push("Timestamp is in the future".to_string());
+        verification
+            .errors
+            .push("Timestamp is in the future".to_string());
     }
 
     // Check confidence is in valid range
@@ -290,10 +302,13 @@ mod tests {
     fn test_feed_signature_verification() {
         let signer = OracleSigner::new();
 
-        let feed = FeedBuilder::new("SURFACE-1", FeedSource::FirstParty {
-            adjudicator_id: "adj-1".to_string(),
-            adjudicator_name: "Test Adjudicator".to_string(),
-        })
+        let feed = FeedBuilder::new(
+            "SURFACE-1",
+            FeedSource::FirstParty {
+                adjudicator_id: "adj-1".to_string(),
+                adjudicator_name: "Test Adjudicator".to_string(),
+            },
+        )
         .resolution(ResolutionValue::Boolean(true))
         .confidence(0.95)
         .build_with_signer(signer.as_signer());
@@ -305,11 +320,14 @@ mod tests {
     fn test_full_feed_verification() {
         let signer = OracleSigner::new();
 
-        let feed = FeedBuilder::new("SURFACE-1", FeedSource::Newswire {
-            provider: "Reuters".to_string(),
-            article_id: None,
-            url: None,
-        })
+        let feed = FeedBuilder::new(
+            "SURFACE-1",
+            FeedSource::Newswire {
+                provider: "Reuters".to_string(),
+                article_id: None,
+                url: None,
+            },
+        )
         .resolution(ResolutionValue::Boolean(true))
         .confidence(0.8)
         .build_with_signer(signer.as_signer());
@@ -327,10 +345,13 @@ mod tests {
         let signer1 = OracleSigner::new();
         let signer2 = OracleSigner::new();
 
-        let feed = FeedBuilder::new("SURFACE-1", FeedSource::FirstParty {
-            adjudicator_id: "adj-1".to_string(),
-            adjudicator_name: "Test".to_string(),
-        })
+        let feed = FeedBuilder::new(
+            "SURFACE-1",
+            FeedSource::FirstParty {
+                adjudicator_id: "adj-1".to_string(),
+                adjudicator_name: "Test".to_string(),
+            },
+        )
         .resolution(ResolutionValue::Boolean(true))
         .confidence(0.9)
         .build_with_signer(signer1.as_signer());
@@ -395,12 +416,15 @@ mod tests {
         let signer = OracleSigner::new();
 
         // Create feed with invalid confidence (manually override)
-        let mut feed = FeedBuilder::new("SURFACE-1", FeedSource::Newswire {
-            provider: "test".to_string(),
-            article_id: None,
-            url: None,
-        })
-        .confidence(0.5)  // Will be clamped
+        let mut feed = FeedBuilder::new(
+            "SURFACE-1",
+            FeedSource::Newswire {
+                provider: "test".to_string(),
+                article_id: None,
+                url: None,
+            },
+        )
+        .confidence(0.5) // Will be clamped
         .build_with_signer(signer.as_signer());
 
         // Manually set invalid confidence

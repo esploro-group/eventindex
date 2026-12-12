@@ -1,6 +1,6 @@
 use crate::types::*;
 use anyhow::Result;
-use chrono::{DateTime, Utc, Duration};
+use chrono::{DateTime, Duration, Utc};
 use std::collections::{HashMap, VecDeque};
 
 /// Quote validation result
@@ -53,30 +53,50 @@ pub enum QuoteValidationError {
     /// Crossed market (bid >= ask)
     CrossedMarket { bid: f64, ask: f64 },
     /// Would exceed inventory limits
-    ExceedsInventoryLimits { field: String, current: f64, limit: f64 },
+    ExceedsInventoryLimits {
+        field: String,
+        current: f64,
+        limit: f64,
+    },
     /// Price too far from market
-    PriceTooFarFromMarket { deviation_pct: f64, max_allowed: f64 },
+    PriceTooFarFromMarket {
+        deviation_pct: f64,
+        max_allowed: f64,
+    },
 }
 
 impl std::fmt::Display for QuoteValidationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::SpreadTooNarrow { actual, minimum } =>
-                write!(f, "Spread {:.2}% is below minimum {:.2}%", actual, minimum),
-            Self::SpreadTooWide { actual, maximum } =>
-                write!(f, "Spread {:.2}% exceeds maximum {:.2}%", actual, maximum),
-            Self::QuantityTooSmall { actual, minimum } =>
-                write!(f, "Quantity {} is below minimum {}", actual, minimum),
-            Self::InvalidPrice { price, reason } =>
-                write!(f, "Invalid price {}: {}", price, reason),
-            Self::NotTwoSided =>
-                write!(f, "Quote must be two-sided"),
-            Self::CrossedMarket { bid, ask } =>
-                write!(f, "Crossed market: bid {} >= ask {}", bid, ask),
-            Self::ExceedsInventoryLimits { field, current, limit } =>
-                write!(f, "Would exceed {} limit: {} vs {}", field, current, limit),
-            Self::PriceTooFarFromMarket { deviation_pct, max_allowed } =>
-                write!(f, "Price deviates {:.1}% from market, max {:.1}%", deviation_pct, max_allowed),
+            Self::SpreadTooNarrow { actual, minimum } => {
+                write!(f, "Spread {:.2}% is below minimum {:.2}%", actual, minimum)
+            }
+            Self::SpreadTooWide { actual, maximum } => {
+                write!(f, "Spread {:.2}% exceeds maximum {:.2}%", actual, maximum)
+            }
+            Self::QuantityTooSmall { actual, minimum } => {
+                write!(f, "Quantity {} is below minimum {}", actual, minimum)
+            }
+            Self::InvalidPrice { price, reason } => {
+                write!(f, "Invalid price {}: {}", price, reason)
+            }
+            Self::NotTwoSided => write!(f, "Quote must be two-sided"),
+            Self::CrossedMarket { bid, ask } => {
+                write!(f, "Crossed market: bid {} >= ask {}", bid, ask)
+            }
+            Self::ExceedsInventoryLimits {
+                field,
+                current,
+                limit,
+            } => write!(f, "Would exceed {} limit: {} vs {}", field, current, limit),
+            Self::PriceTooFarFromMarket {
+                deviation_pct,
+                max_allowed,
+            } => write!(
+                f,
+                "Price deviates {:.1}% from market, max {:.1}%",
+                deviation_pct, max_allowed
+            ),
         }
     }
 }
@@ -207,13 +227,17 @@ impl QuoteValidator {
         response: &MakerQuoteResponse,
         reference_prices: &HashMap<IntervalRange, f64>,
     ) -> Vec<QuoteValidation> {
-        response.quotes.iter().map(|quote| {
-            let ref_price = match &quote.quote_target {
-                QuoteTarget::Interval(interval) => reference_prices.get(interval).copied(),
-                QuoteTarget::EdgeStrike(_) => None,
-            };
-            self.validate_quote(quote, ref_price)
-        }).collect()
+        response
+            .quotes
+            .iter()
+            .map(|quote| {
+                let ref_price = match &quote.quote_target {
+                    QuoteTarget::Interval(interval) => reference_prices.get(interval).copied(),
+                    QuoteTarget::EdgeStrike(_) => None,
+                };
+                self.validate_quote(quote, ref_price)
+            })
+            .collect()
     }
 }
 
@@ -293,9 +317,7 @@ impl InventoryMonitor {
         }
 
         // Check notional
-        let current_notional = inventory
-            .map(|inv| inv.total_notional)
-            .unwrap_or(0.0);
+        let current_notional = inventory.map(|inv| inv.total_notional).unwrap_or(0.0);
         let new_notional = current_notional + notional;
 
         if new_notional.abs() > limits.max_notional {
@@ -317,7 +339,8 @@ impl InventoryMonitor {
             let limits = self.limits.get(maker_id).unwrap_or(&self.default_limits);
 
             let position_pct = inventory.total_interval_position().unsigned_abs() as f64
-                / limits.max_total_position as f64 * 100.0;
+                / limits.max_total_position as f64
+                * 100.0;
             if position_pct >= threshold_pct {
                 warnings.push((
                     maker_id.clone(),
@@ -394,11 +417,11 @@ pub struct SurveillanceThresholds {
 impl Default for SurveillanceThresholds {
     fn default() -> Self {
         Self {
-            min_quote_lifetime_ms: 100,      // 100ms minimum
-            quote_to_trade_ratio: 50.0,      // 50 quotes per trade is suspicious
-            wash_trade_window_secs: 60,      // 1 minute window
-            max_self_trade_pct: 5.0,         // 5% self-trading threshold
-            layering_levels: 5,              // 5 levels of layering
+            min_quote_lifetime_ms: 100, // 100ms minimum
+            quote_to_trade_ratio: 50.0, // 50 quotes per trade is suspicious
+            wash_trade_window_secs: 60, // 1 minute window
+            max_self_trade_pct: 5.0,    // 5% self-trading threshold
+            layering_levels: 5,         // 5 levels of layering
         }
     }
 }
@@ -457,7 +480,8 @@ impl MarketSurveillance {
             time_to_cancel_ms: None,
         };
 
-        let history = self.quote_history
+        let history = self
+            .quote_history
             .entry(maker_id.to_string())
             .or_insert_with(VecDeque::new);
 
@@ -526,7 +550,8 @@ impl MarketSurveillance {
     fn check_spoofing(&self, maker_id: &str) -> Option<SurveillanceAlert> {
         let history = self.quote_history.get(maker_id)?;
 
-        let recent_quotes: Vec<_> = history.iter()
+        let recent_quotes: Vec<_> = history
+            .iter()
             .filter(|r| r.timestamp > Utc::now() - Duration::minutes(5))
             .collect();
 
@@ -535,10 +560,13 @@ impl MarketSurveillance {
         }
 
         // Count quick cancellations
-        let quick_cancels: Vec<_> = recent_quotes.iter()
+        let quick_cancels: Vec<_> = recent_quotes
+            .iter()
             .filter(|r| {
-                r.was_cancelled &&
-                r.time_to_cancel_ms.map(|t| t < self.thresholds.min_quote_lifetime_ms).unwrap_or(false)
+                r.was_cancelled
+                    && r.time_to_cancel_ms
+                        .map(|t| t < self.thresholds.min_quote_lifetime_ms)
+                        .unwrap_or(false)
             })
             .collect();
 
@@ -569,7 +597,9 @@ impl MarketSurveillance {
     fn check_wash_trades(&self, maker_id: &str) -> Option<SurveillanceAlert> {
         let cutoff = Utc::now() - Duration::seconds(self.thresholds.wash_trade_window_secs);
 
-        let recent_trades: Vec<_> = self.trade_history.iter()
+        let recent_trades: Vec<_> = self
+            .trade_history
+            .iter()
             .filter(|t| t.timestamp > cutoff)
             .collect();
 
@@ -578,11 +608,13 @@ impl MarketSurveillance {
         }
 
         // Count self-trades
-        let self_trades: Vec<_> = recent_trades.iter()
+        let self_trades: Vec<_> = recent_trades
+            .iter()
             .filter(|t| t.buyer_id == maker_id && t.seller_id == maker_id)
             .collect();
 
-        let maker_trades: Vec<_> = recent_trades.iter()
+        let maker_trades: Vec<_> = recent_trades
+            .iter()
             .filter(|t| t.buyer_id == maker_id || t.seller_id == maker_id)
             .collect();
 
@@ -599,7 +631,9 @@ impl MarketSurveillance {
                 severity: AlertSeverity::Critical,
                 description: format!(
                     "{:.1}% self-trading detected ({} of {} trades)",
-                    self_trade_pct, self_trades.len(), maker_trades.len()
+                    self_trade_pct,
+                    self_trades.len(),
+                    maker_trades.len()
                 ),
                 timestamp: Utc::now(),
                 evidence: serde_json::json!({
@@ -618,11 +652,11 @@ impl MarketSurveillance {
         let history = self.quote_history.get(maker_id)?;
         let cutoff = Utc::now() - Duration::minutes(5);
 
-        let recent_quotes = history.iter()
-            .filter(|r| r.timestamp > cutoff)
-            .count();
+        let recent_quotes = history.iter().filter(|r| r.timestamp > cutoff).count();
 
-        let recent_trades = self.trade_history.iter()
+        let recent_trades = self
+            .trade_history
+            .iter()
             .filter(|t| t.timestamp > cutoff && (t.buyer_id == maker_id || t.seller_id == maker_id))
             .count();
 
@@ -631,10 +665,7 @@ impl MarketSurveillance {
                 alert_type: AlertType::ExcessiveQuoting,
                 maker_id: maker_id.to_string(),
                 severity: AlertSeverity::Medium,
-                description: format!(
-                    "{} quotes with 0 trades in 5 minutes",
-                    recent_quotes
-                ),
+                description: format!("{} quotes with 0 trades in 5 minutes", recent_quotes),
                 timestamp: Utc::now(),
                 evidence: serde_json::json!({
                     "quote_count": recent_quotes,
@@ -708,7 +739,11 @@ mod tests {
         };
 
         let result = validator.validate_quote(&quote, Some(0.5));
-        assert!(result.valid, "Expected valid quote, got errors: {:?}", result.errors);
+        assert!(
+            result.valid,
+            "Expected valid quote, got errors: {:?}",
+            result.errors
+        );
         assert!(result.errors.is_empty());
     }
 
@@ -727,7 +762,10 @@ mod tests {
 
         let result = validator.validate_quote(&quote, None);
         assert!(!result.valid);
-        assert!(result.errors.iter().any(|e| matches!(e, QuoteValidationError::CrossedMarket { .. })));
+        assert!(result
+            .errors
+            .iter()
+            .any(|e| matches!(e, QuoteValidationError::CrossedMarket { .. })));
     }
 
     #[test]
@@ -748,7 +786,10 @@ mod tests {
 
         let result = validator.validate_quote(&quote, None);
         assert!(!result.valid);
-        assert!(result.errors.iter().any(|e| matches!(e, QuoteValidationError::SpreadTooWide { .. })));
+        assert!(result
+            .errors
+            .iter()
+            .any(|e| matches!(e, QuoteValidationError::SpreadTooWide { .. })));
     }
 
     #[test]
@@ -785,14 +826,17 @@ mod tests {
 
         // Record many quotes
         for i in 0..20 {
-            surveillance.record_quote("mm1", Quote {
-                quote_id: format!("q{}", i),
-                quote_target: QuoteTarget::Interval(IntervalRange::new(0, 25)),
-                bid_price: Some(0.45),
-                bid_quantity: Some(100),
-                ask_price: Some(0.55),
-                ask_quantity: Some(100),
-            });
+            surveillance.record_quote(
+                "mm1",
+                Quote {
+                    quote_id: format!("q{}", i),
+                    quote_target: QuoteTarget::Interval(IntervalRange::new(0, 25)),
+                    bid_price: Some(0.45),
+                    bid_quantity: Some(100),
+                    ask_price: Some(0.55),
+                    ask_quantity: Some(100),
+                },
+            );
         }
 
         // Cancel most of them quickly
@@ -809,7 +853,9 @@ mod tests {
         }
 
         let alerts = surveillance.check_for_alerts("mm1");
-        assert!(alerts.iter().any(|a| a.alert_type == AlertType::SpoofingDetected));
+        assert!(alerts
+            .iter()
+            .any(|a| a.alert_type == AlertType::SpoofingDetected));
     }
 
     #[test]
@@ -830,20 +876,27 @@ mod tests {
         }
 
         let alerts = surveillance.check_for_alerts("mm1");
-        assert!(alerts.iter().any(|a| a.alert_type == AlertType::WashTradeDetected));
+        assert!(alerts
+            .iter()
+            .any(|a| a.alert_type == AlertType::WashTradeDetected));
     }
 
     #[test]
     fn test_makers_near_limits() {
         let mut monitor = InventoryMonitor::new();
 
-        monitor.set_limits("mm1", InventoryLimits {
-            max_total_position: 1000,
-            ..Default::default()
-        });
+        monitor.set_limits(
+            "mm1",
+            InventoryLimits {
+                max_total_position: 1000,
+                ..Default::default()
+            },
+        );
 
         let mut inventory = InventoryState::new();
-        inventory.interval_positions.insert(IntervalRange::new(0, 25), 850);
+        inventory
+            .interval_positions
+            .insert(IntervalRange::new(0, 25), 850);
         monitor.update_inventory("mm1", inventory);
 
         let warnings = monitor.makers_near_limits(80.0);

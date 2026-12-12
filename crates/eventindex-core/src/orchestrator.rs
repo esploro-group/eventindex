@@ -1,12 +1,12 @@
-use anyhow::{Result, anyhow};
-use tokio::sync::{broadcast, mpsc, RwLock};
-use tokio::time::{interval, Duration};
-use tracing::{info, warn, error, debug};
+use anyhow::{anyhow, Result};
 use std::collections::HashMap;
 use std::sync::Arc;
+use tokio::sync::{broadcast, mpsc, RwLock};
+use tokio::time::{interval, Duration};
+use tracing::{debug, error, info, warn};
 
 use crate::config::Config;
-use crate::modules::{Module, ModuleMessage, ModuleStatus, ModuleRegistry};
+use crate::modules::{Module, ModuleMessage, ModuleRegistry, ModuleStatus};
 use eventindex_shared::KeyManager;
 
 /// Central orchestrator that manages all modules and inter-module communication
@@ -31,7 +31,10 @@ pub struct MessageBus {
 
 impl Orchestrator {
     pub async fn new(config: Config, enabled_features: Vec<String>) -> Result<Self> {
-        info!("Initializing EventIndex orchestrator with features: {:?}", enabled_features);
+        info!(
+            "Initializing EventIndex orchestrator with features: {:?}",
+            enabled_features
+        );
 
         // Initialize key manager
         let key_manager = if let Some(seed_hex) = &config.crypto.key_derivation_seed {
@@ -45,7 +48,7 @@ impl Orchestrator {
         // Initialize message bus
         let (control_tx, control_rx) = mpsc::channel(1000);
         let (broadcast_tx, _) = broadcast::channel(1000);
-        
+
         let message_bus = MessageBus {
             control_sender: control_tx,
             control_receiver: Arc::new(RwLock::new(control_rx)),
@@ -78,7 +81,7 @@ impl Orchestrator {
         let modules = self.modules.write().await;
         #[allow(unused_mut)]
         let mut modules = modules;
-        
+
         for feature in &self.enabled_features {
             match feature.as_str() {
                 "orchestrator" => {
@@ -88,64 +91,64 @@ impl Orchestrator {
                 #[cfg(feature = "market-engine")]
                 "market-engine" => {
                     info!("Initializing market engine module");
-                    let module = self.module_registry.create_market_engine(
-                        self.config.clone(),
-                        self.key_manager.clone(),
-                    ).await?;
+                    let module = self
+                        .module_registry
+                        .create_market_engine(self.config.clone(), self.key_manager.clone())
+                        .await?;
                     modules.insert("market-engine".to_string(), module);
                 }
                 #[cfg(feature = "compliance-router")]
                 "compliance-router" => {
                     info!("Initializing compliance router module");
-                    let module = self.module_registry.create_compliance_router(
-                        self.config.clone(),
-                        self.key_manager.clone(),
-                    ).await?;
+                    let module = self
+                        .module_registry
+                        .create_compliance_router(self.config.clone(), self.key_manager.clone())
+                        .await?;
                     modules.insert("compliance-router".to_string(), module);
                 }
                 #[cfg(feature = "oracle")]
                 "oracle" => {
                     info!("Initializing oracle module");
-                    let module = self.module_registry.create_oracle(
-                        self.config.clone(),
-                        self.key_manager.clone(),
-                    ).await?;
+                    let module = self
+                        .module_registry
+                        .create_oracle(self.config.clone(), self.key_manager.clone())
+                        .await?;
                     modules.insert("oracle".to_string(), module);
                 }
                 #[cfg(feature = "data-engine")]
                 "data-engine" => {
                     info!("Initializing data engine module");
-                    let module = self.module_registry.create_data_engine(
-                        self.config.clone(),
-                        self.key_manager.clone(),
-                    ).await?;
+                    let module = self
+                        .module_registry
+                        .create_data_engine(self.config.clone(), self.key_manager.clone())
+                        .await?;
                     modules.insert("data-engine".to_string(), module);
                 }
                 #[cfg(feature = "api-gateway")]
                 "api-gateway" => {
                     info!("Initializing API gateway module");
-                    let module = self.module_registry.create_api_gateway(
-                        self.config.clone(),
-                        self.key_manager.clone(),
-                    ).await?;
+                    let module = self
+                        .module_registry
+                        .create_api_gateway(self.config.clone(), self.key_manager.clone())
+                        .await?;
                     modules.insert("api-gateway".to_string(), module);
                 }
                 #[cfg(feature = "audit")]
                 "audit" => {
                     info!("Initializing audit module");
-                    let module = self.module_registry.create_audit(
-                        self.config.clone(),
-                        self.key_manager.clone(),
-                    ).await?;
+                    let module = self
+                        .module_registry
+                        .create_audit(self.config.clone(), self.key_manager.clone())
+                        .await?;
                     modules.insert("audit".to_string(), module);
                 }
                 #[cfg(feature = "reporting")]
                 "reporting" => {
                     info!("Initializing reporting module");
-                    let module = self.module_registry.create_reporting(
-                        self.config.clone(),
-                        self.key_manager.clone(),
-                    ).await?;
+                    let module = self
+                        .module_registry
+                        .create_reporting(self.config.clone(), self.key_manager.clone())
+                        .await?;
                     modules.insert("reporting".to_string(), module);
                 }
                 unknown => {
@@ -172,11 +175,13 @@ impl Orchestrator {
 
         // Wait for shutdown signal
         let mut shutdown_rx = self.shutdown_tx.subscribe();
-        
+
         // Setup Ctrl+C handler
         let shutdown_tx = self.shutdown_tx.clone();
         tokio::spawn(async move {
-            tokio::signal::ctrl_c().await.expect("Failed to listen for Ctrl+C");
+            tokio::signal::ctrl_c()
+                .await
+                .expect("Failed to listen for Ctrl+C");
             info!("Received shutdown signal");
             let _ = shutdown_tx.send(());
         });
@@ -198,7 +203,7 @@ impl Orchestrator {
 
     async fn start_modules(&self) -> Result<()> {
         let modules = self.modules.read().await;
-        
+
         for (name, module) in modules.iter() {
             info!("Starting module: {}", name);
             match module.start().await {
@@ -215,7 +220,7 @@ impl Orchestrator {
 
     async fn stop_modules(&self) -> Result<()> {
         let modules = self.modules.read().await;
-        
+
         for (name, module) in modules.iter() {
             info!("Stopping module: {}", name);
             match module.stop().await {
@@ -234,7 +239,7 @@ impl Orchestrator {
 
         tokio::spawn(async move {
             let mut interval = interval(Duration::from_secs(interval_secs));
-            
+
             loop {
                 tokio::select! {
                     _ = interval.tick() => {
@@ -255,20 +260,18 @@ impl Orchestrator {
 
         for (name, module) in modules.iter() {
             match module.health_check().await {
-                Ok(status) => {
-                    match status {
-                        ModuleStatus::Healthy => {
-                            debug!("Module {} is healthy", name);
-                        }
-                        ModuleStatus::Degraded => {
-                            warn!("Module {} is degraded", name);
-                        }
-                        ModuleStatus::Unhealthy => {
-                            error!("Module {} is unhealthy", name);
-                            unhealthy_modules.push(name);
-                        }
+                Ok(status) => match status {
+                    ModuleStatus::Healthy => {
+                        debug!("Module {} is healthy", name);
                     }
-                }
+                    ModuleStatus::Degraded => {
+                        warn!("Module {} is degraded", name);
+                    }
+                    ModuleStatus::Unhealthy => {
+                        error!("Module {} is unhealthy", name);
+                        unhealthy_modules.push(name);
+                    }
+                },
                 Err(e) => {
                     error!("Health check failed for module {}: {}", name, e);
                     unhealthy_modules.push(name);
@@ -312,7 +315,7 @@ impl Orchestrator {
         message: ModuleMessage,
     ) {
         let modules = modules.read().await;
-        
+
         // Route message to appropriate module(s)
         match message.target.clone() {
             Some(target) => {
@@ -352,7 +355,7 @@ impl Orchestrator {
             .broadcast_sender
             .send(message)
             .map_err(|e| anyhow!("Failed to broadcast message: {}", e))?;
-        
+
         Ok(())
     }
 
@@ -363,7 +366,10 @@ impl Orchestrator {
         let mut status = HashMap::new();
 
         for (name, module) in modules.iter() {
-            let module_status = module.health_check().await.unwrap_or(ModuleStatus::Unhealthy);
+            let module_status = module
+                .health_check()
+                .await
+                .unwrap_or(ModuleStatus::Unhealthy);
             status.insert(name.clone(), module_status);
         }
 
@@ -388,7 +394,7 @@ mod tests {
     async fn test_orchestrator_initialization() {
         let config = Config::default();
         let features = vec!["orchestrator".to_string()];
-        
+
         let orchestrator = Orchestrator::new(config, features).await;
         assert!(orchestrator.is_ok());
     }
@@ -397,7 +403,7 @@ mod tests {
     async fn test_health_check() {
         let config = Config::default();
         let features = vec!["orchestrator".to_string()];
-        
+
         let orchestrator = Orchestrator::new(config, features).await.unwrap();
         let status = orchestrator.get_module_status().await;
         assert!(status.is_empty()); // No modules enabled except orchestrator

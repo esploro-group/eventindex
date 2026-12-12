@@ -235,7 +235,9 @@ impl MarketDataNormalizer {
             let mid_price = (best_bid + best_ask) / 2.0;
             let spread_bps = NormalizedQuote::calculate_spread_bps(best_bid, best_ask);
             let quality_score = self.calculate_quality_score(&valid_quotes, spread_bps);
-            let is_stale = valid_quotes.iter().all(|q| now - q.timestamp > staleness_threshold / 2);
+            let is_stale = valid_quotes
+                .iter()
+                .all(|q| now - q.timestamp > staleness_threshold / 2);
 
             let normalized = NormalizedQuote {
                 surface_id: surface_id.to_string(),

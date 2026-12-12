@@ -1,8 +1,8 @@
 use anyhow::Result;
 use duckdb::Connection;
-use std::path::{Path, PathBuf};
-use tracing::{info, debug};
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use tracing::{debug, info};
 
 /// DuckDB analytics engine for querying Parquet files
 pub struct AnalyticsEngine {
@@ -71,9 +71,14 @@ impl AnalyticsEngine {
             if column_names.is_none() {
                 let stmt = row.as_ref();
                 let count = stmt.column_count();
-                column_names = Some((0..count)
-                    .map(|i| stmt.column_name(i).map_or("col".to_string(), |s| s.to_string()))
-                    .collect());
+                column_names = Some(
+                    (0..count)
+                        .map(|i| {
+                            stmt.column_name(i)
+                                .map_or("col".to_string(), |s| s.to_string())
+                        })
+                        .collect(),
+                );
             }
 
             let names = column_names.as_ref().unwrap();
@@ -88,16 +93,12 @@ impl AnalyticsEngine {
                     duckdb::types::Value::SmallInt(n) => serde_json::Value::Number(n.into()),
                     duckdb::types::Value::Int(n) => serde_json::Value::Number(n.into()),
                     duckdb::types::Value::BigInt(n) => serde_json::Value::Number(n.into()),
-                    duckdb::types::Value::Float(f) => {
-                        serde_json::Number::from_f64(f as f64)
-                            .map(serde_json::Value::Number)
-                            .unwrap_or(serde_json::Value::Null)
-                    }
-                    duckdb::types::Value::Double(f) => {
-                        serde_json::Number::from_f64(f)
-                            .map(serde_json::Value::Number)
-                            .unwrap_or(serde_json::Value::Null)
-                    }
+                    duckdb::types::Value::Float(f) => serde_json::Number::from_f64(f as f64)
+                        .map(serde_json::Value::Number)
+                        .unwrap_or(serde_json::Value::Null),
+                    duckdb::types::Value::Double(f) => serde_json::Number::from_f64(f)
+                        .map(serde_json::Value::Number)
+                        .unwrap_or(serde_json::Value::Null),
                     duckdb::types::Value::Text(s) => serde_json::Value::String(s),
                     _ => serde_json::Value::String(format!("{:?}", value)),
                 };
@@ -195,7 +196,8 @@ impl AnalyticsEngine {
 
     /// Get top traders by volume
     pub fn top_traders(&self, limit: usize) -> Result<Vec<TraderStats>> {
-        let sql = format!(r#"
+        let sql = format!(
+            r#"
             SELECT
                 hedger_id,
                 COUNT(*) as trade_count,
@@ -210,7 +212,9 @@ impl AnalyticsEngine {
             GROUP BY hedger_id
             ORDER BY total_quantity DESC
             LIMIT {}
-        "#, limit);
+        "#,
+            limit
+        );
 
         let mut stmt = self.conn.prepare(&sql)?;
         let mut rows = stmt.query([])?;
@@ -491,7 +495,9 @@ pub struct RiskMetrics {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analytics::parquet_export::{ParquetExporter, ExportConfig, TradeRecord, OrderRecord, PositionRecord, CompressionType};
+    use crate::analytics::parquet_export::{
+        CompressionType, ExportConfig, OrderRecord, ParquetExporter, PositionRecord, TradeRecord,
+    };
     use tempfile::tempdir;
 
     fn setup_test_data() -> (tempfile::TempDir, PathBuf) {
@@ -599,7 +605,9 @@ mod tests {
                 last_updated: 1700000100,
             },
         ];
-        exporter.export_positions(&positions, "positions.parquet").unwrap();
+        exporter
+            .export_positions(&positions, "positions.parquet")
+            .unwrap();
 
         (temp_dir, parquet_dir)
     }
@@ -619,7 +627,9 @@ mod tests {
         engine.register_parquet("trades", "trades.parquet").unwrap();
 
         // Verify we can query the view
-        let results = engine.query_json("SELECT COUNT(*) as cnt FROM trades").unwrap();
+        let results = engine
+            .query_json("SELECT COUNT(*) as cnt FROM trades")
+            .unwrap();
         assert_eq!(results.len(), 1);
     }
 
@@ -632,7 +642,10 @@ mod tests {
         let volumes = engine.trade_volume_by_surface().unwrap();
         assert_eq!(volumes.len(), 2); // SURFACE-A and SURFACE-B
 
-        let surface_a = volumes.iter().find(|v| v.surface_id == "SURFACE-A").unwrap();
+        let surface_a = volumes
+            .iter()
+            .find(|v| v.surface_id == "SURFACE-A")
+            .unwrap();
         assert_eq!(surface_a.trade_count, 2);
         assert_eq!(surface_a.total_quantity, 150); // 100 + 50
     }
@@ -660,7 +673,8 @@ mod tests {
         let fill_rates = engine.order_fill_rates().unwrap();
         assert!(!fill_rates.is_empty());
 
-        let limit_orders = fill_rates.iter()
+        let limit_orders = fill_rates
+            .iter()
             .find(|f| f.order_type == "Limit" && f.surface_id == "SURFACE-A")
             .unwrap();
         assert_eq!(limit_orders.filled_orders, 2);
@@ -671,12 +685,15 @@ mod tests {
     fn test_position_summary() {
         let (_temp_dir, parquet_dir) = setup_test_data();
         let engine = AnalyticsEngine::new(&parquet_dir).unwrap();
-        engine.register_parquet("positions", "positions.parquet").unwrap();
+        engine
+            .register_parquet("positions", "positions.parquet")
+            .unwrap();
 
         let summary = engine.position_summary().unwrap();
         assert!(!summary.is_empty());
 
-        let surface_a = summary.iter()
+        let surface_a = summary
+            .iter()
             .find(|s| s.surface_id == "SURFACE-A")
             .unwrap();
         assert_eq!(surface_a.unique_hedgers, 2);
@@ -686,7 +703,9 @@ mod tests {
     fn test_hedger_positions() {
         let (_temp_dir, parquet_dir) = setup_test_data();
         let engine = AnalyticsEngine::new(&parquet_dir).unwrap();
-        engine.register_parquet("positions", "positions.parquet").unwrap();
+        engine
+            .register_parquet("positions", "positions.parquet")
+            .unwrap();
 
         let positions = engine.hedger_positions("hedger-1").unwrap();
         assert_eq!(positions.len(), 1);
@@ -699,9 +718,9 @@ mod tests {
         let engine = AnalyticsEngine::new(&parquet_dir).unwrap();
         engine.register_parquet("trades", "trades.parquet").unwrap();
 
-        let results = engine.query_json(
-            "SELECT surface_id, SUM(quantity) as vol FROM trades GROUP BY surface_id"
-        ).unwrap();
+        let results = engine
+            .query_json("SELECT surface_id, SUM(quantity) as vol FROM trades GROUP BY surface_id")
+            .unwrap();
 
         assert_eq!(results.len(), 2);
     }

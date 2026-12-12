@@ -1,6 +1,6 @@
 use crate::feeds::*;
+use chrono::{DateTime, Duration, Utc};
 use std::collections::HashMap;
-use chrono::{DateTime, Utc, Duration};
 
 /// Configuration for feed aggregation
 #[derive(Debug, Clone)]
@@ -23,8 +23,8 @@ impl Default for AggregatorConfig {
             min_sources: 2,
             min_confidence: 0.5,
             max_feed_age_seconds: 3600, // 1 hour
-            consensus_threshold: 0.66,   // 2/3 agreement
-            first_party_weight: 1.5,     // First-party sources get 50% more weight
+            consensus_threshold: 0.66,  // 2/3 agreement
+            first_party_weight: 1.5,    // First-party sources get 50% more weight
         }
     }
 }
@@ -82,7 +82,8 @@ impl ReliabilityScore {
         }
         // Running average of confidence
         self.average_confidence = (self.average_confidence * (self.total_feeds - 1) as f64
-            + confidence) / self.total_feeds as f64;
+            + confidence)
+            / self.total_feeds as f64;
         self.last_updated = Utc::now();
     }
 }
@@ -131,10 +132,8 @@ impl FeedAggregator {
 
         // Initialize source score if needed
         if !self.source_scores.contains_key(&source_id) {
-            self.source_scores.insert(
-                source_id.clone(),
-                ReliabilityScore::new(source_id),
-            );
+            self.source_scores
+                .insert(source_id.clone(), ReliabilityScore::new(source_id));
         }
 
         // Add to surface feeds
@@ -280,7 +279,10 @@ impl FeedAggregator {
 
         // Check how many sources are within 5% of the average
         let tolerance = avg_value.abs() * 0.05;
-        let agreeing = values.iter().filter(|(v, _)| (v - avg_value).abs() <= tolerance).count();
+        let agreeing = values
+            .iter()
+            .filter(|(v, _)| (v - avg_value).abs() <= tolerance)
+            .count();
 
         AggregationResult {
             surface_id: surface_id.to_string(),
@@ -304,7 +306,9 @@ impl FeedAggregator {
             let key = serde_json::to_string(&feed.value).unwrap_or_default();
             let weight = self.calculate_weight(feed);
 
-            let entry = value_weights.entry(key).or_insert((feed.value.clone(), 0.0, 0));
+            let entry = value_weights
+                .entry(key)
+                .or_insert((feed.value.clone(), 0.0, 0));
             entry.1 += weight;
             entry.2 += 1;
         }
@@ -335,7 +339,8 @@ impl FeedAggregator {
     /// Calculate weight for a feed based on source reliability and confidence
     fn calculate_weight(&self, feed: &OracleFeed) -> f64 {
         let source_id = feed.source.primary_id();
-        let source_reliability = self.source_scores
+        let source_reliability = self
+            .source_scores
             .get(&source_id)
             .map(|s| s.reliability_ratio())
             .unwrap_or(1.0);
@@ -351,11 +356,7 @@ impl FeedAggregator {
     }
 
     /// Update source reliability based on resolution outcome
-    pub fn update_source_reliability(
-        &mut self,
-        surface_id: &str,
-        final_value: &serde_json::Value,
-    ) {
+    pub fn update_source_reliability(&mut self, surface_id: &str, final_value: &serde_json::Value) {
         if let Some(feeds) = self.feeds_by_surface.get(surface_id) {
             let final_str = serde_json::to_string(final_value).unwrap_or_default();
 
@@ -411,7 +412,12 @@ impl FeedAggregator {
 mod tests {
     use super::*;
 
-    fn create_test_feed(surface_id: &str, value: serde_json::Value, confidence: f64, first_party: bool) -> OracleFeed {
+    fn create_test_feed(
+        surface_id: &str,
+        value: serde_json::Value,
+        confidence: f64,
+        first_party: bool,
+    ) -> OracleFeed {
         let source = if first_party {
             FeedSource::FirstParty {
                 adjudicator_id: "adj-1".to_string(),
@@ -452,9 +458,24 @@ mod tests {
         let mut aggregator = FeedAggregator::new(AggregatorConfig::default());
 
         // Add 3 feeds: 2 agree, 1 disagrees
-        aggregator.add_feed(create_test_feed("SURFACE-1", serde_json::json!(true), 0.9, false));
-        aggregator.add_feed(create_test_feed("SURFACE-1", serde_json::json!(true), 0.8, false));
-        aggregator.add_feed(create_test_feed("SURFACE-1", serde_json::json!(false), 0.7, false));
+        aggregator.add_feed(create_test_feed(
+            "SURFACE-1",
+            serde_json::json!(true),
+            0.9,
+            false,
+        ));
+        aggregator.add_feed(create_test_feed(
+            "SURFACE-1",
+            serde_json::json!(true),
+            0.8,
+            false,
+        ));
+        aggregator.add_feed(create_test_feed(
+            "SURFACE-1",
+            serde_json::json!(false),
+            0.7,
+            false,
+        ));
 
         let result = aggregator.aggregate("SURFACE-1");
         assert_eq!(result.source_count, 3);
@@ -469,16 +490,34 @@ mod tests {
         let mut aggregator = FeedAggregator::new(AggregatorConfig::default());
 
         // Add multiple automated feeds saying "false"
-        aggregator.add_feed(create_test_feed("SURFACE-1", serde_json::json!(false), 0.9, false));
-        aggregator.add_feed(create_test_feed("SURFACE-1", serde_json::json!(false), 0.9, false));
+        aggregator.add_feed(create_test_feed(
+            "SURFACE-1",
+            serde_json::json!(false),
+            0.9,
+            false,
+        ));
+        aggregator.add_feed(create_test_feed(
+            "SURFACE-1",
+            serde_json::json!(false),
+            0.9,
+            false,
+        ));
 
         // Add first-party feed saying "true"
-        aggregator.add_feed(create_test_feed("SURFACE-1", serde_json::json!(true), 0.9, true));
+        aggregator.add_feed(create_test_feed(
+            "SURFACE-1",
+            serde_json::json!(true),
+            0.9,
+            true,
+        ));
 
         let result = aggregator.aggregate("SURFACE-1");
         assert!(result.has_consensus);
         assert_eq!(result.consensus_value, Some(serde_json::json!(true)));
-        assert_eq!(result.aggregation_method, AggregationMethod::FirstPartyOverride);
+        assert_eq!(
+            result.aggregation_method,
+            AggregationMethod::FirstPartyOverride
+        );
     }
 
     #[test]
@@ -486,20 +525,26 @@ mod tests {
         let mut aggregator = FeedAggregator::new(AggregatorConfig::default());
 
         // Add numeric feeds with different confidences
-        let feed1 = FeedBuilder::new("SURFACE-1", FeedSource::Newswire {
-            provider: "p1".to_string(),
-            article_id: None,
-            url: None,
-        })
+        let feed1 = FeedBuilder::new(
+            "SURFACE-1",
+            FeedSource::Newswire {
+                provider: "p1".to_string(),
+                article_id: None,
+                url: None,
+            },
+        )
         .resolution(ResolutionValue::Numeric(100.0))
         .confidence(0.9)
         .build_with_signer(|_| (vec![], vec![]));
 
-        let feed2 = FeedBuilder::new("SURFACE-1", FeedSource::Newswire {
-            provider: "p2".to_string(),
-            article_id: None,
-            url: None,
-        })
+        let feed2 = FeedBuilder::new(
+            "SURFACE-1",
+            FeedSource::Newswire {
+                provider: "p2".to_string(),
+                article_id: None,
+                url: None,
+            },
+        )
         .resolution(ResolutionValue::Numeric(102.0))
         .confidence(0.8)
         .build_with_signer(|_| (vec![], vec![]));
@@ -508,7 +553,10 @@ mod tests {
         aggregator.add_feed(feed2);
 
         let result = aggregator.aggregate("SURFACE-1");
-        assert_eq!(result.aggregation_method, AggregationMethod::WeightedAverage);
+        assert_eq!(
+            result.aggregation_method,
+            AggregationMethod::WeightedAverage
+        );
         assert!(result.consensus_value.is_some());
     }
 
@@ -548,7 +596,12 @@ mod tests {
             ..Default::default()
         });
 
-        aggregator.add_feed(create_test_feed("SURFACE-1", serde_json::json!(true), 0.9, false));
+        aggregator.add_feed(create_test_feed(
+            "SURFACE-1",
+            serde_json::json!(true),
+            0.9,
+            false,
+        ));
 
         // Wait for feeds to become stale
         std::thread::sleep(std::time::Duration::from_secs(2));

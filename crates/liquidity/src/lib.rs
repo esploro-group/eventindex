@@ -1,17 +1,17 @@
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
-use tracing::info;
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use std::collections::HashMap;
 use std::sync::Mutex;
+use tracing::info;
 
 // Module exports
-pub mod types;
 pub mod scripting;
+pub mod types;
 pub mod validation;
 
-pub use types::*;
 pub use scripting::*;
+pub use types::*;
 pub use validation::*;
 
 /// Configuration for the liquidity module
@@ -117,7 +117,9 @@ impl LiquidityModule {
             running: false,
             validator: QuoteValidator::new(config.default_bands.clone()),
             inventory_monitor: Mutex::new(InventoryMonitor::new()),
-            surveillance: Mutex::new(MarketSurveillance::new(config.surveillance_thresholds.clone())),
+            surveillance: Mutex::new(MarketSurveillance::new(
+                config.surveillance_thresholds.clone(),
+            )),
             config,
             market_makers: HashMap::new(),
             lua_engines: Mutex::new(HashMap::new()),
@@ -166,8 +168,14 @@ impl LiquidityModule {
     }
 
     /// Request quotes from a market maker
-    pub fn request_quotes(&self, maker_id: &str, request: &MakerQuoteRequest) -> Result<MakerQuoteResponse> {
-        let mm = self.market_makers.get(maker_id)
+    pub fn request_quotes(
+        &self,
+        maker_id: &str,
+        request: &MakerQuoteRequest,
+    ) -> Result<MakerQuoteResponse> {
+        let mm = self
+            .market_makers
+            .get(maker_id)
             .ok_or_else(|| anyhow::anyhow!("Market maker not found: {}", maker_id))?;
 
         if !mm.active {
@@ -178,7 +186,8 @@ impl LiquidityModule {
         if !mm.approved_surfaces.contains(&request.surface_id) {
             return Err(anyhow::anyhow!(
                 "Market maker {} not approved for surface {}",
-                maker_id, request.surface_id
+                maker_id,
+                request.surface_id
             ));
         }
 
@@ -252,7 +261,8 @@ impl LiquidityModule {
         notional: f64,
     ) -> Result<()> {
         let monitor = self.inventory_monitor.lock().unwrap();
-        monitor.check_trade(maker_id, interval, quantity, notional)
+        monitor
+            .check_trade(maker_id, interval, quantity, notional)
             .map_err(|e| anyhow::anyhow!("{}", e))
     }
 
@@ -277,9 +287,7 @@ impl LiquidityModule {
 
     /// Get all active market makers
     pub fn active_market_makers(&self) -> Vec<&MarketMakerProgram> {
-        self.market_makers.values()
-            .filter(|mm| mm.active)
-            .collect()
+        self.market_makers.values().filter(|mm| mm.active).collect()
     }
 
     /// Get market maker count by tier
@@ -326,7 +334,8 @@ impl Module for LiquidityModule {
             let active_mms = self.market_makers.values().filter(|m| m.active).count();
             let surveillance = self.surveillance.lock().unwrap();
             let alerts = surveillance.get_all_alerts();
-            let critical_alerts = alerts.iter()
+            let critical_alerts = alerts
+                .iter()
                 .filter(|a| a.severity == AlertSeverity::Critical)
                 .count();
 
@@ -457,15 +466,19 @@ mod tests {
     fn test_mm_count_by_tier() {
         let mut module = LiquidityModule::new();
 
-        module.register_market_maker(
-            MarketMakerProgram::new("mm1", "Primary 1", MMTier::Primary)
-        ).unwrap();
-        module.register_market_maker(
-            MarketMakerProgram::new("mm2", "Primary 2", MMTier::Primary)
-        ).unwrap();
-        module.register_market_maker(
-            MarketMakerProgram::new("mm3", "Secondary", MMTier::Secondary)
-        ).unwrap();
+        module
+            .register_market_maker(MarketMakerProgram::new("mm1", "Primary 1", MMTier::Primary))
+            .unwrap();
+        module
+            .register_market_maker(MarketMakerProgram::new("mm2", "Primary 2", MMTier::Primary))
+            .unwrap();
+        module
+            .register_market_maker(MarketMakerProgram::new(
+                "mm3",
+                "Secondary",
+                MMTier::Secondary,
+            ))
+            .unwrap();
 
         let counts = module.mm_count_by_tier();
         assert_eq!(counts.get(&MMTier::Primary), Some(&2));

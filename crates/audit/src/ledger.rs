@@ -1,10 +1,10 @@
 use crate::events::*;
-use anyhow::{Result, anyhow};
-use ed25519_dalek::{SigningKey, VerifyingKey, Signature, Signer, Verifier};
+use anyhow::{anyhow, Result};
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use sled::{Db, Tree};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tracing::{info, debug};
+use tracing::{debug, info};
 
 /// Tree names for sled storage
 const EVENTS_TREE: &str = "audit_events";
@@ -30,8 +30,8 @@ pub struct AuditLedger {
 impl AuditLedger {
     /// Open or create an audit ledger at the given path
     pub fn open<P: AsRef<Path>>(path: P, signing_key: SigningKey) -> Result<Self> {
-        let db = sled::open(path.as_ref())
-            .map_err(|e| anyhow!("Failed to open audit ledger: {}", e))?;
+        let db =
+            sled::open(path.as_ref()).map_err(|e| anyhow!("Failed to open audit ledger: {}", e))?;
 
         let events = db.open_tree(EVENTS_TREE)?;
         let index_actor = db.open_tree(INDEX_BY_ACTOR)?;
@@ -123,17 +123,13 @@ impl AuditLedger {
         };
 
         // Build and sign the event
-        let event = builder.build_with_context(
-            sequence,
-            previous_hash,
-            |data| {
-                let signature = self.signing_key.sign(data);
-                (
-                    signature.to_bytes().to_vec(),
-                    self.verifying_key.to_bytes().to_vec(),
-                )
-            },
-        );
+        let event = builder.build_with_context(sequence, previous_hash, |data| {
+            let signature = self.signing_key.sign(data);
+            (
+                signature.to_bytes().to_vec(),
+                self.verifying_key.to_bytes().to_vec(),
+            )
+        });
 
         // Store the event
         self.store_event(&event)?;
@@ -145,8 +141,10 @@ impl AuditLedger {
         }
 
         // Update metadata
-        self.metadata.insert(b"sequence", bincode::serialize(&sequence)?)?;
-        self.metadata.insert(b"last_hash", event.event_hash.as_slice())?;
+        self.metadata
+            .insert(b"sequence", bincode::serialize(&sequence)?)?;
+        self.metadata
+            .insert(b"last_hash", event.event_hash.as_slice())?;
 
         debug!(
             event_id = %event.id,
@@ -547,8 +545,7 @@ mod tests {
 
         ledger
             .append(
-                AuditEventBuilder::new(AuditEventType::SystemStart)
-                    .severity(EventSeverity::Info),
+                AuditEventBuilder::new(AuditEventType::SystemStart).severity(EventSeverity::Info),
             )
             .unwrap();
 

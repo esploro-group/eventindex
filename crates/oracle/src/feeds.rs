@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use chrono::{DateTime, Utc};
 
 /// Unique identifier for a feed
 pub type FeedId = String;
@@ -46,15 +46,9 @@ pub enum FeedSource {
         url: Option<String>,
     },
     /// Government API source
-    GovAPI {
-        endpoint: String,
-        agency: String,
-    },
+    GovAPI { endpoint: String, agency: String },
     /// Automated data feed
-    AutomatedFeed {
-        provider: String,
-        feed_type: String,
-    },
+    AutomatedFeed { provider: String, feed_type: String },
     /// Aggregated from multiple sources
     Aggregated {
         source_count: usize,
@@ -88,9 +82,9 @@ impl FeedSource {
     /// Get base reliability weight for this source type
     pub fn base_reliability(&self) -> f64 {
         match self {
-            FeedSource::FirstParty { .. } => 0.95,  // Human adjudicators highly trusted
-            FeedSource::GovAPI { .. } => 0.90,      // Government data very reliable
-            FeedSource::Newswire { .. } => 0.75,    // News sources moderately reliable
+            FeedSource::FirstParty { .. } => 0.95, // Human adjudicators highly trusted
+            FeedSource::GovAPI { .. } => 0.90,     // Government data very reliable
+            FeedSource::Newswire { .. } => 0.75,   // News sources moderately reliable
             FeedSource::AutomatedFeed { .. } => 0.70, // Automated feeds need verification
             FeedSource::Aggregated { source_count, .. } => {
                 // More sources = higher reliability (up to 0.95)
@@ -327,7 +321,10 @@ mod tests {
         let parsed = ResolutionValue::from_json(&json).unwrap();
         assert_eq!(parsed, numeric);
 
-        let range = ResolutionValue::Range { lower: 10.0, upper: 20.0 };
+        let range = ResolutionValue::Range {
+            lower: 10.0,
+            upper: 20.0,
+        };
         let json = range.to_json();
         let parsed = ResolutionValue::from_json(&json).unwrap();
         assert_eq!(parsed, range);
@@ -335,10 +332,13 @@ mod tests {
 
     #[test]
     fn test_feed_builder() {
-        let feed = FeedBuilder::new("SURFACE-1", FeedSource::FirstParty {
-            adjudicator_id: "adj-1".to_string(),
-            adjudicator_name: "Test".to_string(),
-        })
+        let feed = FeedBuilder::new(
+            "SURFACE-1",
+            FeedSource::FirstParty {
+                adjudicator_id: "adj-1".to_string(),
+                adjudicator_name: "Test".to_string(),
+            },
+        )
         .resolution(ResolutionValue::Boolean(true))
         .confidence(0.95)
         .build_with_signer(|_data| (vec![1, 2, 3], vec![4, 5, 6]));
@@ -351,11 +351,14 @@ mod tests {
 
     #[test]
     fn test_effective_confidence() {
-        let feed = FeedBuilder::new("SURFACE-1", FeedSource::Newswire {
-            provider: "Reuters".to_string(),
-            article_id: None,
-            url: None,
-        })
+        let feed = FeedBuilder::new(
+            "SURFACE-1",
+            FeedSource::Newswire {
+                provider: "Reuters".to_string(),
+                article_id: None,
+                url: None,
+            },
+        )
         .confidence(0.8)
         .build_with_signer(|_| (vec![], vec![]));
 

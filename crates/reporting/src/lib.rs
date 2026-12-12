@@ -1,16 +1,16 @@
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use sqlx::PgPool;
 use tracing::info;
 
-pub mod schemas;
-pub mod reports;
 pub mod export;
+pub mod reports;
+pub mod schemas;
 
-pub use schemas::*;
-pub use reports::*;
 pub use export::*;
+pub use reports::*;
+pub use schemas::*;
 
 /// Configuration for the Reporting module
 #[derive(Debug, Clone)]
@@ -62,7 +62,9 @@ impl ReportingModule {
 
     /// Get a report generator instance
     pub fn generator(&self) -> Option<ReportGenerator> {
-        self.pool.clone().map(|p| ReportGenerator::with_thresholds(p, self.config.thresholds.clone()))
+        self.pool
+            .clone()
+            .map(|p| ReportGenerator::with_thresholds(p, self.config.thresholds.clone()))
     }
 
     /// Get the export directory
@@ -129,18 +131,16 @@ impl Module for ReportingModule {
                     // Get stats
                     let generator = ReportGenerator::new(pool.clone());
                     match generator.get_stats().await {
-                        Ok(stats) => {
-                            Ok(HealthStatus {
-                                is_healthy: true,
-                                message: format!(
-                                    "Reporting running: {} CA, {} PCR, {} LTR records, {} unresolved",
-                                    stats.total_compliance_activities,
-                                    stats.total_position_reports,
-                                    stats.total_large_trader_reports,
-                                    stats.unresolved_activities
-                                ),
-                            })
-                        }
+                        Ok(stats) => Ok(HealthStatus {
+                            is_healthy: true,
+                            message: format!(
+                                "Reporting running: {} CA, {} PCR, {} LTR records, {} unresolved",
+                                stats.total_compliance_activities,
+                                stats.total_position_reports,
+                                stats.total_large_trader_reports,
+                                stats.unresolved_activities
+                            ),
+                        }),
                         Err(e) => Ok(HealthStatus {
                             is_healthy: false,
                             message: format!("Failed to get stats: {}", e),
@@ -257,14 +257,12 @@ mod tests {
 
     #[test]
     fn test_export_csv() {
-        let activities = vec![
-            ComplianceActivity::new(
-                "SURFACE-TEST",
-                "HEDGER-TEST",
-                ComplianceActivityType::GeofenceBlock,
-                Some(serde_json::json!({"country": "UK", "reason": "Retail not permitted"})),
-            ),
-        ];
+        let activities = vec![ComplianceActivity::new(
+            "SURFACE-TEST",
+            "HEDGER-TEST",
+            ComplianceActivityType::GeofenceBlock,
+            Some(serde_json::json!({"country": "UK", "reason": "Retail not permitted"})),
+        )];
 
         let csv = ReportExporter::activities_to_csv(&activities).unwrap();
         assert!(csv.contains("SURFACE-TEST"));
@@ -273,16 +271,14 @@ mod tests {
 
     #[test]
     fn test_export_json() {
-        let concentrations = vec![
-            PositionConcentration::new(
-                NaiveDate::from_ymd_opt(2025, 1, 15).unwrap(),
-                "SURFACE-TEST",
-                "HEDGER-TEST",
-                1000,
-                50000.0,
-                5.0,
-            ),
-        ];
+        let concentrations = vec![PositionConcentration::new(
+            NaiveDate::from_ymd_opt(2025, 1, 15).unwrap(),
+            "SURFACE-TEST",
+            "HEDGER-TEST",
+            1000,
+            50000.0,
+            5.0,
+        )];
 
         let json = ReportExporter::concentrations_to_json(&concentrations).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -292,16 +288,14 @@ mod tests {
 
     #[test]
     fn test_export_xml() {
-        let traders = vec![
-            LargeTraderReport::new(
-                NaiveDate::from_ymd_opt(2025, 1, 15).unwrap(),
-                "TRADER-TEST",
-                vec![],
-                100000.0,
-                100000.0,
-                10,
-            ),
-        ];
+        let traders = vec![LargeTraderReport::new(
+            NaiveDate::from_ymd_opt(2025, 1, 15).unwrap(),
+            "TRADER-TEST",
+            vec![],
+            100000.0,
+            100000.0,
+            10,
+        )];
 
         let xml = ReportExporter::traders_to_xml(&traders).unwrap();
         assert!(xml.contains("<?xml version="));
@@ -313,10 +307,12 @@ mod tests {
     fn test_filename_generation() {
         let date = NaiveDate::from_ymd_opt(2025, 1, 15).unwrap();
 
-        let ca_file = generate_report_filename(ReportType::ComplianceActivity, date, ExportFormat::Csv);
+        let ca_file =
+            generate_report_filename(ReportType::ComplianceActivity, date, ExportFormat::Csv);
         assert_eq!(ca_file, "eventindex_ca_20250115.csv");
 
-        let pcr_file = generate_report_filename(ReportType::PositionConcentration, date, ExportFormat::Json);
+        let pcr_file =
+            generate_report_filename(ReportType::PositionConcentration, date, ExportFormat::Json);
         assert_eq!(pcr_file, "eventindex_pcr_20250115.json");
 
         let ltr_file = generate_report_filename(ReportType::LargeTrader, date, ExportFormat::Xml);
@@ -329,19 +325,40 @@ mod tests {
         let types = vec![
             (ComplianceActivityType::MnpiViolation, "MNPI_VIOLATION"),
             (ComplianceActivityType::GeofenceBlock, "GEOFENCE_BLOCK"),
-            (ComplianceActivityType::PositionLimitBreach, "POSITION_LIMIT_BREACH"),
+            (
+                ComplianceActivityType::PositionLimitBreach,
+                "POSITION_LIMIT_BREACH",
+            ),
             (ComplianceActivityType::TaxonomyBlock, "TAXONOMY_BLOCK"),
-            (ComplianceActivityType::ManipulationSuspect, "MANIPULATION_SUSPECT"),
-            (ComplianceActivityType::WashTradeDetected, "WASH_TRADE_DETECTED"),
-            (ComplianceActivityType::SpoofingDetected, "SPOOFING_DETECTED"),
+            (
+                ComplianceActivityType::ManipulationSuspect,
+                "MANIPULATION_SUSPECT",
+            ),
+            (
+                ComplianceActivityType::WashTradeDetected,
+                "WASH_TRADE_DETECTED",
+            ),
+            (
+                ComplianceActivityType::SpoofingDetected,
+                "SPOOFING_DETECTED",
+            ),
             (ComplianceActivityType::OrderRejected, "ORDER_REJECTED"),
-            (ComplianceActivityType::SurfaceNotApproved, "SURFACE_NOT_APPROVED"),
-            (ComplianceActivityType::AttestationExpired, "ATTESTATION_EXPIRED"),
+            (
+                ComplianceActivityType::SurfaceNotApproved,
+                "SURFACE_NOT_APPROVED",
+            ),
+            (
+                ComplianceActivityType::AttestationExpired,
+                "ATTESTATION_EXPIRED",
+            ),
         ];
 
         for (activity_type, expected_str) in types {
             assert_eq!(activity_type.as_str(), expected_str);
-            assert_eq!(ComplianceActivityType::from_str(expected_str), Some(activity_type));
+            assert_eq!(
+                ComplianceActivityType::from_str(expected_str),
+                Some(activity_type)
+            );
         }
     }
 }

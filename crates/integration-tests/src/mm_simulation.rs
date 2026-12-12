@@ -173,7 +173,9 @@ pub struct MMSimulation {
 
 impl MMSimulation {
     pub fn new(fixture: MMSimulationFixture) -> Self {
-        let bots = fixture.maker_configs.iter()
+        let bots = fixture
+            .maker_configs
+            .iter()
             .map(|c| MMBot::new(c.clone()))
             .collect();
 
@@ -230,9 +232,7 @@ impl MMSimulation {
                         inventory_breaches += 1;
                         alerts.push(format!(
                             "Inventory breach: {} at {} (limit: {})",
-                            bot.config.maker_id,
-                            bot.current_inventory,
-                            bot.config.max_inventory
+                            bot.config.maker_id, bot.current_inventory, bot.config.max_inventory
                         ));
                     }
 
@@ -265,7 +265,8 @@ impl MMSimulation {
         let actual_duration = start.elapsed();
 
         // Calculate metrics
-        let max_spread_bps = spreads.iter()
+        let max_spread_bps = spreads
+            .iter()
             .max_by(|a, b| a.partial_cmp(b).unwrap())
             .copied()
             .unwrap_or(0.0) as u32;
@@ -276,15 +277,17 @@ impl MMSimulation {
             0.0
         };
 
-        let bot_metrics: Vec<BotMetrics> = self.bots.iter().map(|bot| {
-            BotMetrics {
+        let bot_metrics: Vec<BotMetrics> = self
+            .bots
+            .iter()
+            .map(|bot| BotMetrics {
                 maker_id: bot.config.maker_id.clone(),
                 quote_count: bot.quote_count,
                 uptime_pct: bot.uptime_pct(),
                 final_inventory: bot.current_inventory,
                 inventory_breaches: if bot.is_within_limits() { 0 } else { 1 },
-            }
-        }).collect();
+            })
+            .collect();
 
         SimulationResults {
             duration: actual_duration,
@@ -379,7 +382,8 @@ impl MarketSurveillance {
 
         // Prune old history
         if self.quote_history.len() > self.max_history {
-            self.quote_history.drain(0..self.quote_history.len() - self.max_history);
+            self.quote_history
+                .drain(0..self.quote_history.len() - self.max_history);
         }
     }
 
@@ -389,7 +393,9 @@ impl MarketSurveillance {
         // Check for rapid quote updates
         if self.quote_history.len() >= 10 {
             // Check for rapid-fire quotes (potential layering)
-            let recent: Vec<_> = self.quote_history.iter()
+            let recent: Vec<_> = self
+                .quote_history
+                .iter()
                 .filter(|q| q.timestamp.elapsed() < Duration::from_secs(1))
                 .collect();
 
@@ -495,8 +501,10 @@ mod tests {
         let quote2 = bot.generate_quote(&market);
 
         // With long inventory, bid should be lower to discourage more buys
-        assert!(quote2.bid_price.unwrap() < quote1.bid_price.unwrap() ||
-                (quote2.bid_price.unwrap() - quote1.bid_price.unwrap()).abs() < 0.01);
+        assert!(
+            quote2.bid_price.unwrap() < quote1.bid_price.unwrap()
+                || (quote2.bid_price.unwrap() - quote1.bid_price.unwrap()).abs() < 0.01
+        );
     }
 
     #[test]

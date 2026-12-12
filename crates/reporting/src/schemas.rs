@@ -355,7 +355,10 @@ mod tests {
 
     #[test]
     fn test_compliance_activity_type() {
-        assert_eq!(ComplianceActivityType::MnpiViolation.as_str(), "MNPI_VIOLATION");
+        assert_eq!(
+            ComplianceActivityType::MnpiViolation.as_str(),
+            "MNPI_VIOLATION"
+        );
         assert_eq!(
             ComplianceActivityType::from_str("GEOFENCE_BLOCK"),
             Some(ComplianceActivityType::GeofenceBlock)

@@ -37,8 +37,8 @@ mod implementation {
 
         /// Create a file-backed DuckDB store
         pub fn open(path: &str) -> AnalyticsResult<Self> {
-            let conn = Connection::open(path)
-                .map_err(|e| AnalyticsError::Connection(e.to_string()))?;
+            let conn =
+                Connection::open(path).map_err(|e| AnalyticsError::Connection(e.to_string()))?;
 
             let store = Self {
                 conn: Arc::new(Mutex::new(conn)),
@@ -306,8 +306,7 @@ mod implementation {
 
         async fn store_probability_curve(&self, curve: ProbabilityCurve) -> AnalyticsResult<()> {
             let conn = self.conn.lock().unwrap();
-            let curve_points_json =
-                serde_json::to_string(&curve.curve_points).unwrap_or_default();
+            let curve_points_json = serde_json::to_string(&curve.curve_points).unwrap_or_default();
             let method = format!("{:?}", curve.method);
 
             conn.execute(
@@ -487,7 +486,11 @@ mod implementation {
             surface_id: &str,
         ) -> AnalyticsResult<Option<DeltaHeatmap>> {
             let heatmaps = self
-                .query_heatmaps(surface_id, DateTime::from_timestamp(0, 0).unwrap(), Utc::now())
+                .query_heatmaps(
+                    surface_id,
+                    DateTime::from_timestamp(0, 0).unwrap(),
+                    Utc::now(),
+                )
                 .await?;
             Ok(heatmaps.into_iter().last())
         }

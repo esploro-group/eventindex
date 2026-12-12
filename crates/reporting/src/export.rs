@@ -118,12 +118,14 @@ impl ReportExporter {
 
         // Data rows
         for activity in activities {
-            let details = activity.details
+            let details = activity
+                .details
                 .as_ref()
                 .map(|d| d.to_string().replace(',', ";"))
                 .unwrap_or_default();
 
-            let resolved = activity.resolved_at
+            let resolved = activity
+                .resolved_at
                 .map(|r| r.to_rfc3339())
                 .unwrap_or_default();
 
@@ -150,12 +152,14 @@ impl ReportExporter {
 
         // Data rows
         for pcr in concentrations {
-            let notional = pcr.notional_value
+            let notional = pcr
+                .notional_value
                 .as_ref()
                 .map(|v| v.to_string())
                 .unwrap_or_default();
 
-            let pct = pcr.percentage_of_surface
+            let pct = pcr
+                .percentage_of_surface
                 .as_ref()
                 .map(|v| v.to_string())
                 .unwrap_or_default();
@@ -179,16 +183,20 @@ impl ReportExporter {
         let mut output = String::new();
 
         // Header
-        output.push_str("id,report_date,trader_id,total_notional,largest_position,trade_count,surfaces_count\n");
+        output.push_str(
+            "id,report_date,trader_id,total_notional,largest_position,trade_count,surfaces_count\n",
+        );
 
         // Data rows
         for ltr in traders {
-            let notional = ltr.total_notional
+            let notional = ltr
+                .total_notional
                 .as_ref()
                 .map(|v| v.to_string())
                 .unwrap_or_default();
 
-            let largest = ltr.largest_position
+            let largest = ltr
+                .largest_position
                 .as_ref()
                 .map(|v| v.to_string())
                 .unwrap_or_default();
@@ -351,24 +359,48 @@ impl ReportExporter {
 
         output.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         output.push_str("<ComplianceActivityReport>\n");
-        output.push_str(&format!("  <GeneratedAt>{}</GeneratedAt>\n", chrono::Utc::now().to_rfc3339()));
-        output.push_str(&format!("  <RecordCount>{}</RecordCount>\n", activities.len()));
+        output.push_str(&format!(
+            "  <GeneratedAt>{}</GeneratedAt>\n",
+            chrono::Utc::now().to_rfc3339()
+        ));
+        output.push_str(&format!(
+            "  <RecordCount>{}</RecordCount>\n",
+            activities.len()
+        ));
         output.push_str("  <Activities>\n");
 
         for activity in activities {
             output.push_str("    <Activity>\n");
             output.push_str(&format!("      <Id>{}</Id>\n", activity.id));
-            output.push_str(&format!("      <Timestamp>{}</Timestamp>\n", activity.timestamp.to_rfc3339()));
-            output.push_str(&format!("      <SurfaceId>{}</SurfaceId>\n", Self::xml_escape(&activity.surface_id)));
-            output.push_str(&format!("      <HedgerId>{}</HedgerId>\n", Self::xml_escape(&activity.hedger_id)));
-            output.push_str(&format!("      <ActivityType>{}</ActivityType>\n", Self::xml_escape(&activity.activity_type)));
+            output.push_str(&format!(
+                "      <Timestamp>{}</Timestamp>\n",
+                activity.timestamp.to_rfc3339()
+            ));
+            output.push_str(&format!(
+                "      <SurfaceId>{}</SurfaceId>\n",
+                Self::xml_escape(&activity.surface_id)
+            ));
+            output.push_str(&format!(
+                "      <HedgerId>{}</HedgerId>\n",
+                Self::xml_escape(&activity.hedger_id)
+            ));
+            output.push_str(&format!(
+                "      <ActivityType>{}</ActivityType>\n",
+                Self::xml_escape(&activity.activity_type)
+            ));
 
             if let Some(details) = &activity.details {
-                output.push_str(&format!("      <Details><![CDATA[{}]]></Details>\n", details));
+                output.push_str(&format!(
+                    "      <Details><![CDATA[{}]]></Details>\n",
+                    details
+                ));
             }
 
             if let Some(resolved) = activity.resolved_at {
-                output.push_str(&format!("      <ResolvedAt>{}</ResolvedAt>\n", resolved.to_rfc3339()));
+                output.push_str(&format!(
+                    "      <ResolvedAt>{}</ResolvedAt>\n",
+                    resolved.to_rfc3339()
+                ));
             }
 
             output.push_str("    </Activity>\n");
@@ -385,24 +417,48 @@ impl ReportExporter {
 
         output.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         output.push_str("<PositionConcentrationReport>\n");
-        output.push_str(&format!("  <GeneratedAt>{}</GeneratedAt>\n", chrono::Utc::now().to_rfc3339()));
-        output.push_str(&format!("  <RecordCount>{}</RecordCount>\n", concentrations.len()));
+        output.push_str(&format!(
+            "  <GeneratedAt>{}</GeneratedAt>\n",
+            chrono::Utc::now().to_rfc3339()
+        ));
+        output.push_str(&format!(
+            "  <RecordCount>{}</RecordCount>\n",
+            concentrations.len()
+        ));
         output.push_str("  <Positions>\n");
 
         for pcr in concentrations {
             output.push_str("    <Position>\n");
             output.push_str(&format!("      <Id>{}</Id>\n", pcr.id));
-            output.push_str(&format!("      <ReportDate>{}</ReportDate>\n", pcr.report_date));
-            output.push_str(&format!("      <SurfaceId>{}</SurfaceId>\n", Self::xml_escape(&pcr.surface_id)));
-            output.push_str(&format!("      <HedgerId>{}</HedgerId>\n", Self::xml_escape(&pcr.hedger_id)));
-            output.push_str(&format!("      <PositionSize>{}</PositionSize>\n", pcr.position_size));
+            output.push_str(&format!(
+                "      <ReportDate>{}</ReportDate>\n",
+                pcr.report_date
+            ));
+            output.push_str(&format!(
+                "      <SurfaceId>{}</SurfaceId>\n",
+                Self::xml_escape(&pcr.surface_id)
+            ));
+            output.push_str(&format!(
+                "      <HedgerId>{}</HedgerId>\n",
+                Self::xml_escape(&pcr.hedger_id)
+            ));
+            output.push_str(&format!(
+                "      <PositionSize>{}</PositionSize>\n",
+                pcr.position_size
+            ));
 
             if let Some(notional) = &pcr.notional_value {
-                output.push_str(&format!("      <NotionalValue>{}</NotionalValue>\n", notional));
+                output.push_str(&format!(
+                    "      <NotionalValue>{}</NotionalValue>\n",
+                    notional
+                ));
             }
 
             if let Some(pct) = &pcr.percentage_of_surface {
-                output.push_str(&format!("      <PercentageOfSurface>{}</PercentageOfSurface>\n", pct));
+                output.push_str(&format!(
+                    "      <PercentageOfSurface>{}</PercentageOfSurface>\n",
+                    pct
+                ));
             }
 
             output.push_str("    </Position>\n");
@@ -419,35 +475,65 @@ impl ReportExporter {
 
         output.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         output.push_str("<LargeTraderReport>\n");
-        output.push_str(&format!("  <GeneratedAt>{}</GeneratedAt>\n", chrono::Utc::now().to_rfc3339()));
+        output.push_str(&format!(
+            "  <GeneratedAt>{}</GeneratedAt>\n",
+            chrono::Utc::now().to_rfc3339()
+        ));
         output.push_str(&format!("  <RecordCount>{}</RecordCount>\n", traders.len()));
         output.push_str("  <Traders>\n");
 
         for ltr in traders {
             output.push_str("    <Trader>\n");
             output.push_str(&format!("      <Id>{}</Id>\n", ltr.id));
-            output.push_str(&format!("      <ReportDate>{}</ReportDate>\n", ltr.report_date));
-            output.push_str(&format!("      <TraderId>{}</TraderId>\n", Self::xml_escape(&ltr.trader_id)));
+            output.push_str(&format!(
+                "      <ReportDate>{}</ReportDate>\n",
+                ltr.report_date
+            ));
+            output.push_str(&format!(
+                "      <TraderId>{}</TraderId>\n",
+                Self::xml_escape(&ltr.trader_id)
+            ));
 
             if let Some(notional) = &ltr.total_notional {
-                output.push_str(&format!("      <TotalNotional>{}</TotalNotional>\n", notional));
+                output.push_str(&format!(
+                    "      <TotalNotional>{}</TotalNotional>\n",
+                    notional
+                ));
             }
 
             if let Some(largest) = &ltr.largest_position {
-                output.push_str(&format!("      <LargestPosition>{}</LargestPosition>\n", largest));
+                output.push_str(&format!(
+                    "      <LargestPosition>{}</LargestPosition>\n",
+                    largest
+                ));
             }
 
-            output.push_str(&format!("      <TradeCount>{}</TradeCount>\n", ltr.trade_count));
+            output.push_str(&format!(
+                "      <TradeCount>{}</TradeCount>\n",
+                ltr.trade_count
+            ));
 
             let surfaces = ltr.get_surfaces();
             if !surfaces.is_empty() {
                 output.push_str("      <SurfacesTraded>\n");
                 for surface in surfaces {
                     output.push_str("        <Surface>\n");
-                    output.push_str(&format!("          <SurfaceId>{}</SurfaceId>\n", Self::xml_escape(&surface.surface_id)));
-                    output.push_str(&format!("          <PositionSize>{}</PositionSize>\n", surface.position_size));
-                    output.push_str(&format!("          <NotionalValue>{:.8}</NotionalValue>\n", surface.notional_value));
-                    output.push_str(&format!("          <TradeCount>{}</TradeCount>\n", surface.trade_count));
+                    output.push_str(&format!(
+                        "          <SurfaceId>{}</SurfaceId>\n",
+                        Self::xml_escape(&surface.surface_id)
+                    ));
+                    output.push_str(&format!(
+                        "          <PositionSize>{}</PositionSize>\n",
+                        surface.position_size
+                    ));
+                    output.push_str(&format!(
+                        "          <NotionalValue>{:.8}</NotionalValue>\n",
+                        surface.notional_value
+                    ));
+                    output.push_str(&format!(
+                        "          <TradeCount>{}</TradeCount>\n",
+                        surface.trade_count
+                    ));
                     output.push_str("        </Surface>\n");
                 }
                 output.push_str("      </SurfacesTraded>\n");
@@ -489,8 +575,8 @@ pub fn generate_report_filename(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use uuid::Uuid;
     use chrono::Utc;
+    use uuid::Uuid;
 
     #[test]
     fn test_export_format() {
@@ -502,24 +588,23 @@ mod tests {
     #[test]
     fn test_generate_filename() {
         let date = NaiveDate::from_ymd_opt(2025, 1, 15).unwrap();
-        let filename = generate_report_filename(ReportType::ComplianceActivity, date, ExportFormat::Csv);
+        let filename =
+            generate_report_filename(ReportType::ComplianceActivity, date, ExportFormat::Csv);
         assert_eq!(filename, "eventindex_ca_20250115.csv");
     }
 
     #[test]
     fn test_activities_to_csv() {
-        let activities = vec![
-            ComplianceActivity {
-                id: Uuid::new_v4(),
-                timestamp: Utc::now(),
-                surface_id: "SURFACE-1".to_string(),
-                hedger_id: "HEDGER-1".to_string(),
-                activity_type: "MNPI_VIOLATION".to_string(),
-                details: Some(serde_json::json!({"reason": "test"})),
-                resolved_at: None,
-                created_at: Some(Utc::now()),
-            },
-        ];
+        let activities = vec![ComplianceActivity {
+            id: Uuid::new_v4(),
+            timestamp: Utc::now(),
+            surface_id: "SURFACE-1".to_string(),
+            hedger_id: "HEDGER-1".to_string(),
+            activity_type: "MNPI_VIOLATION".to_string(),
+            details: Some(serde_json::json!({"reason": "test"})),
+            resolved_at: None,
+            created_at: Some(Utc::now()),
+        }];
 
         let csv = ReportExporter::activities_to_csv(&activities).unwrap();
         assert!(csv.contains("id,timestamp,surface_id"));
@@ -529,18 +614,16 @@ mod tests {
 
     #[test]
     fn test_activities_to_json() {
-        let activities = vec![
-            ComplianceActivity {
-                id: Uuid::new_v4(),
-                timestamp: Utc::now(),
-                surface_id: "SURFACE-1".to_string(),
-                hedger_id: "HEDGER-1".to_string(),
-                activity_type: "GEOFENCE_BLOCK".to_string(),
-                details: None,
-                resolved_at: None,
-                created_at: Some(Utc::now()),
-            },
-        ];
+        let activities = vec![ComplianceActivity {
+            id: Uuid::new_v4(),
+            timestamp: Utc::now(),
+            surface_id: "SURFACE-1".to_string(),
+            hedger_id: "HEDGER-1".to_string(),
+            activity_type: "GEOFENCE_BLOCK".to_string(),
+            details: None,
+            resolved_at: None,
+            created_at: Some(Utc::now()),
+        }];
 
         let json = ReportExporter::activities_to_json(&activities).unwrap();
         assert!(json.contains("Compliance Activity"));
@@ -549,18 +632,16 @@ mod tests {
 
     #[test]
     fn test_activities_to_xml() {
-        let activities = vec![
-            ComplianceActivity {
-                id: Uuid::new_v4(),
-                timestamp: Utc::now(),
-                surface_id: "SURFACE-1".to_string(),
-                hedger_id: "HEDGER-1".to_string(),
-                activity_type: "POSITION_LIMIT_BREACH".to_string(),
-                details: None,
-                resolved_at: None,
-                created_at: Some(Utc::now()),
-            },
-        ];
+        let activities = vec![ComplianceActivity {
+            id: Uuid::new_v4(),
+            timestamp: Utc::now(),
+            surface_id: "SURFACE-1".to_string(),
+            hedger_id: "HEDGER-1".to_string(),
+            activity_type: "POSITION_LIMIT_BREACH".to_string(),
+            details: None,
+            resolved_at: None,
+            created_at: Some(Utc::now()),
+        }];
 
         let xml = ReportExporter::activities_to_xml(&activities).unwrap();
         assert!(xml.contains("<?xml version="));
@@ -570,16 +651,14 @@ mod tests {
 
     #[test]
     fn test_concentrations_to_json() {
-        let concentrations = vec![
-            PositionConcentration::new(
-                NaiveDate::from_ymd_opt(2025, 1, 15).unwrap(),
-                "SURFACE-1",
-                "HEDGER-1",
-                5000,
-                250000.0,
-                15.5,
-            ),
-        ];
+        let concentrations = vec![PositionConcentration::new(
+            NaiveDate::from_ymd_opt(2025, 1, 15).unwrap(),
+            "SURFACE-1",
+            "HEDGER-1",
+            5000,
+            250000.0,
+            15.5,
+        )];
 
         let json = ReportExporter::concentrations_to_json(&concentrations).unwrap();
         assert!(json.contains("Position Concentration"));
@@ -589,25 +668,21 @@ mod tests {
 
     #[test]
     fn test_traders_to_json() {
-        let surfaces = vec![
-            SurfaceTraded {
-                surface_id: "SURFACE-1".to_string(),
-                position_size: 1000,
-                notional_value: 50000.0,
-                trade_count: 25,
-            },
-        ];
+        let surfaces = vec![SurfaceTraded {
+            surface_id: "SURFACE-1".to_string(),
+            position_size: 1000,
+            notional_value: 50000.0,
+            trade_count: 25,
+        }];
 
-        let traders = vec![
-            LargeTraderReport::new(
-                NaiveDate::from_ymd_opt(2025, 1, 15).unwrap(),
-                "TRADER-1",
-                surfaces,
-                50000.0,
-                50000.0,
-                25,
-            ),
-        ];
+        let traders = vec![LargeTraderReport::new(
+            NaiveDate::from_ymd_opt(2025, 1, 15).unwrap(),
+            "TRADER-1",
+            surfaces,
+            50000.0,
+            50000.0,
+            25,
+        )];
 
         let json = ReportExporter::traders_to_json(&traders).unwrap();
         assert!(json.contains("Large Trader Report"));
@@ -618,6 +693,9 @@ mod tests {
     #[test]
     fn test_xml_escape() {
         let escaped = ReportExporter::xml_escape("Test <tag> & \"quote\" 'apos'");
-        assert_eq!(escaped, "Test &lt;tag&gt; &amp; &quot;quote&quot; &apos;apos&apos;");
+        assert_eq!(
+            escaped,
+            "Test &lt;tag&gt; &amp; &quot;quote&quot; &apos;apos&apos;"
+        );
     }
 }

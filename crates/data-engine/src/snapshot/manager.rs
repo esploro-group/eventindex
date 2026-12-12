@@ -1,13 +1,13 @@
 use super::types::*;
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
+use chrono::Utc;
 use rkyv::Deserialize;
 use sled::{Db, Tree};
 use std::collections::hash_map::DefaultHasher;
+use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
-use std::fs;
-use tracing::{info, debug};
-use chrono::Utc;
+use tracing::{debug, info};
 use uuid::Uuid;
 
 /// Tree names for sled storage
@@ -52,8 +52,8 @@ impl SnapshotManager {
         fs::create_dir_all(&config.storage_path)?;
 
         let db_path = config.storage_path.join("snapshot_index");
-        let db = sled::open(&db_path)
-            .map_err(|e| anyhow!("Failed to open snapshot index: {}", e))?;
+        let db =
+            sled::open(&db_path).map_err(|e| anyhow!("Failed to open snapshot index: {}", e))?;
 
         let snapshots_tree = db.open_tree(SNAPSHOTS_TREE)?;
 
@@ -73,7 +73,8 @@ impl SnapshotManager {
     /// Create an in-memory snapshot manager for testing
     pub fn new_temporary() -> Result<Self> {
         // Create a temporary directory for snapshot files
-        let temp_dir = std::env::temp_dir().join(format!("eventindex_snapshots_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("eventindex_snapshots_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&temp_dir)?;
 
         let db_path = temp_dir.join("snapshot_index");
@@ -102,7 +103,8 @@ impl SnapshotManager {
         description: Option<String>,
     ) -> Result<SnapshotEntry> {
         let snapshot_id = Uuid::new_v4().to_string();
-        let desc = description.unwrap_or_else(|| format!("Snapshot at seq {}", snapshot.header.sequence_number));
+        let desc = description
+            .unwrap_or_else(|| format!("Snapshot at seq {}", snapshot.header.sequence_number));
 
         // Serialize the snapshot with rkyv
         let bytes = rkyv::to_bytes::<_, 65536>(&snapshot)
@@ -128,7 +130,8 @@ impl SnapshotManager {
         // Store entry in index
         let entry_bytes = rkyv::to_bytes::<_, 1024>(&entry)
             .map_err(|e| anyhow!("Failed to serialize entry: {}", e))?;
-        self.snapshots_tree.insert(snapshot_id.as_bytes(), entry_bytes.as_slice())?;
+        self.snapshots_tree
+            .insert(snapshot_id.as_bytes(), entry_bytes.as_slice())?;
 
         // Update manifest
         self.update_manifest(&entry)?;
@@ -157,7 +160,8 @@ impl SnapshotManager {
         let bytes = fs::read(&snapshot_path)?;
 
         // Verify integrity
-        let entry = self.get_snapshot_entry(snapshot_id)?
+        let entry = self
+            .get_snapshot_entry(snapshot_id)?
             .ok_or_else(|| anyhow!("Snapshot entry not found"))?;
 
         let calculated_hash = hex::encode(self.calculate_hash(&bytes));
@@ -174,7 +178,8 @@ impl SnapshotManager {
             .map_err(|e| anyhow!("Failed to validate snapshot: {}", e))?;
 
         // Convert to owned type
-        let snapshot: SystemSnapshot = archived.deserialize(&mut rkyv::Infallible)
+        let snapshot: SystemSnapshot = archived
+            .deserialize(&mut rkyv::Infallible)
             .map_err(|_| anyhow!("Failed to deserialize snapshot"))?;
 
         // Verify header
@@ -215,7 +220,8 @@ impl SnapshotManager {
             Some(bytes) => {
                 let archived = rkyv::check_archived_root::<SnapshotEntry>(&bytes)
                     .map_err(|e| anyhow!("Failed to deserialize entry: {}", e))?;
-                let entry: SnapshotEntry = archived.deserialize(&mut rkyv::Infallible)
+                let entry: SnapshotEntry = archived
+                    .deserialize(&mut rkyv::Infallible)
                     .map_err(|_| anyhow!("Deserialization failed"))?;
                 Ok(Some(entry))
             }
@@ -293,23 +299,19 @@ impl SnapshotManager {
 
         // Try to parse the archived data
         match rkyv::check_archived_root::<SystemSnapshot>(&bytes) {
-            Ok(archived) => {
-                Ok(VerificationResult {
-                    valid: true,
-                    snapshot_id: snapshot_id.to_string(),
-                    sequence_number: archived.header.sequence_number,
-                    size_bytes: bytes.len() as u64,
-                    hash: calculated_hash,
-                    error: None,
-                })
-            }
-            Err(e) => {
-                Ok(VerificationResult {
-                    valid: false,
-                    error: Some(format!("Archive validation failed: {}", e)),
-                    ..Default::default()
-                })
-            }
+            Ok(archived) => Ok(VerificationResult {
+                valid: true,
+                snapshot_id: snapshot_id.to_string(),
+                sequence_number: archived.header.sequence_number,
+                size_bytes: bytes.len() as u64,
+                hash: calculated_hash,
+                error: None,
+            }),
+            Err(e) => Ok(VerificationResult {
+                valid: false,
+                error: Some(format!("Archive validation failed: {}", e)),
+                ..Default::default()
+            }),
         }
     }
 
@@ -319,7 +321,8 @@ impl SnapshotManager {
             Some(bytes) => {
                 let archived = rkyv::check_archived_root::<SnapshotManifest>(&bytes)
                     .map_err(|e| anyhow!("Failed to deserialize manifest: {}", e))?;
-                let manifest: SnapshotManifest = archived.deserialize(&mut rkyv::Infallible)
+                let manifest: SnapshotManifest = archived
+                    .deserialize(&mut rkyv::Infallible)
                     .map_err(|_| anyhow!("Deserialization failed"))?;
                 Ok(manifest)
             }
@@ -368,7 +371,9 @@ impl SnapshotManager {
 
     /// Get the file path for a snapshot
     fn snapshot_path(&self, snapshot_id: &str) -> PathBuf {
-        self.config.storage_path.join(format!("{}.snap", snapshot_id))
+        self.config
+            .storage_path
+            .join(format!("{}.snap", snapshot_id))
     }
 
     /// Calculate hash of data
@@ -429,7 +434,8 @@ mod tests {
 
     fn create_test_snapshot(seq: u64) -> SystemSnapshot {
         let mut snapshot = SystemSnapshot::default();
-        snapshot.header = SnapshotHeader::new(seq, format!("Test snapshot {}", seq), "test".to_string());
+        snapshot.header =
+            SnapshotHeader::new(seq, format!("Test snapshot {}", seq), "test".to_string());
 
         // Add some test data
         snapshot.market_engine.sequence_number = seq;
@@ -455,7 +461,9 @@ mod tests {
         let manager = SnapshotManager::new_temporary().unwrap();
         let snapshot = create_test_snapshot(100);
 
-        let entry = manager.create_snapshot(snapshot.clone(), Some("Test".to_string())).unwrap();
+        let entry = manager
+            .create_snapshot(snapshot.clone(), Some("Test".to_string()))
+            .unwrap();
         assert_eq!(entry.sequence_number, 100);
 
         let loaded = manager.load_snapshot(&entry.id).unwrap();
@@ -467,9 +475,15 @@ mod tests {
     fn test_list_snapshots() {
         let manager = SnapshotManager::new_temporary().unwrap();
 
-        manager.create_snapshot(create_test_snapshot(1), None).unwrap();
-        manager.create_snapshot(create_test_snapshot(2), None).unwrap();
-        manager.create_snapshot(create_test_snapshot(3), None).unwrap();
+        manager
+            .create_snapshot(create_test_snapshot(1), None)
+            .unwrap();
+        manager
+            .create_snapshot(create_test_snapshot(2), None)
+            .unwrap();
+        manager
+            .create_snapshot(create_test_snapshot(3), None)
+            .unwrap();
 
         let snapshots = manager.list_snapshots().unwrap();
         assert_eq!(snapshots.len(), 3);
@@ -479,8 +493,12 @@ mod tests {
     fn test_load_latest() {
         let manager = SnapshotManager::new_temporary().unwrap();
 
-        manager.create_snapshot(create_test_snapshot(10), None).unwrap();
-        manager.create_snapshot(create_test_snapshot(20), None).unwrap();
+        manager
+            .create_snapshot(create_test_snapshot(10), None)
+            .unwrap();
+        manager
+            .create_snapshot(create_test_snapshot(20), None)
+            .unwrap();
 
         let latest = manager.load_latest().unwrap().unwrap();
         assert_eq!(latest.header.sequence_number, 20);
@@ -489,7 +507,9 @@ mod tests {
     #[test]
     fn test_verify_snapshot() {
         let manager = SnapshotManager::new_temporary().unwrap();
-        let entry = manager.create_snapshot(create_test_snapshot(100), None).unwrap();
+        let entry = manager
+            .create_snapshot(create_test_snapshot(100), None)
+            .unwrap();
 
         let result = manager.verify_snapshot(&entry.id).unwrap();
         assert!(result.valid);
@@ -499,7 +519,9 @@ mod tests {
     #[test]
     fn test_delete_snapshot() {
         let manager = SnapshotManager::new_temporary().unwrap();
-        let entry = manager.create_snapshot(create_test_snapshot(100), None).unwrap();
+        let entry = manager
+            .create_snapshot(create_test_snapshot(100), None)
+            .unwrap();
 
         assert!(manager.get_snapshot_entry(&entry.id).unwrap().is_some());
 
@@ -512,8 +534,12 @@ mod tests {
     fn test_stats() {
         let manager = SnapshotManager::new_temporary().unwrap();
 
-        manager.create_snapshot(create_test_snapshot(10), None).unwrap();
-        manager.create_snapshot(create_test_snapshot(20), None).unwrap();
+        manager
+            .create_snapshot(create_test_snapshot(10), None)
+            .unwrap();
+        manager
+            .create_snapshot(create_test_snapshot(20), None)
+            .unwrap();
 
         let stats = manager.stats().unwrap();
         assert_eq!(stats.snapshot_count, 2);

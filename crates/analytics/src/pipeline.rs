@@ -137,7 +137,9 @@ impl<S: AnalyticsStore + 'static> AnalyticsPipeline<S> {
         info!("Analytics pipeline starting");
 
         // Take ownership of the receiver
-        let mut price_rx = self.price_rx.take()
+        let mut price_rx = self
+            .price_rx
+            .take()
             .expect("Pipeline can only be started once");
 
         let store = Arc::clone(&self.store);
@@ -282,12 +284,18 @@ impl<S: AnalyticsStore + 'static> AnalyticsPipeline<S> {
             {
                 Ok(curve) => {
                     if let Err(e) = store.store_probability_curve(curve.clone()).await {
-                        warn!("Failed to store probability curve for {}: {}", surface_id, e);
+                        warn!(
+                            "Failed to store probability curve for {}: {}",
+                            surface_id, e
+                        );
                     }
                     let _ = event_tx.send(AnalyticsEvent::ProbabilityCurve(curve));
                 }
                 Err(e) => {
-                    debug!("Could not calculate probability curve for {}: {}", surface_id, e);
+                    debug!(
+                        "Could not calculate probability curve for {}: {}",
+                        surface_id, e
+                    );
                 }
             }
         }
@@ -389,11 +397,9 @@ impl BarAggregator {
     }
 
     fn start_new_bar(&mut self, price: &PriceObservation) {
-        let bucket_start = DateTime::from_timestamp(
-            self.current_bucket * self.resolution.as_seconds(),
-            0,
-        )
-        .unwrap_or(Utc::now());
+        let bucket_start =
+            DateTime::from_timestamp(self.current_bucket * self.resolution.as_seconds(), 0)
+                .unwrap_or(Utc::now());
 
         self.current_bar = Some(OHLCVBar {
             timestamp: bucket_start,

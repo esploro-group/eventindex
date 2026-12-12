@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::types::*;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 // Control plane messages for async-nng Req/Rep
@@ -10,19 +10,19 @@ pub enum ControlMessage {
     OrderResponse(OrderResponse),
     OrderCancel(OrderCancel),
     OrderCancelResponse(OrderCancelResponse),
-    
+
     // Compliance checks
     ComplianceCheck(ComplianceCheckRequest),
     ComplianceResult(ComplianceCheckResult),
-    
+
     // Policy updates
     PolicyUpdate(PolicyUpdate),
     PolicyUpdateResponse(PolicyUpdateResponse),
-    
+
     // Surface management
     SurfaceRequest(SurfaceRequest),
     SurfaceResponse(SurfaceResponse),
-    
+
     // Health checks
     HealthCheck,
     HealthStatus(ComponentHealthStatus),
@@ -218,7 +218,7 @@ pub struct AuditEvent {
     pub timestamp: chrono::DateTime<chrono::Utc>,
     pub event_type: AuditEventType,
     pub payload: serde_json::Value,
-    pub signature: Vec<u8>, // Ed25519 signature
+    pub signature: Vec<u8>,  // Ed25519 signature
     pub signer_key: Vec<u8>, // Ed25519 public key
 }
 

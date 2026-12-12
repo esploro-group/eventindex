@@ -21,18 +21,21 @@
 //! // let result = optimizer.optimize(&scenario);
 //! ```
 
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use tracing::info;
 
-pub mod types;
 pub mod monte_carlo;
 pub mod optimizer;
+pub mod types;
 
-pub use types::*;
 pub use monte_carlo::MonteCarloEngine;
-pub use optimizer::{HedgeOptimizer, OptimizationObjective, OptimizationConstraints, OptimizationResult, WhatIfAnalyzer};
+pub use optimizer::{
+    HedgeOptimizer, OptimizationConstraints, OptimizationObjective, OptimizationResult,
+    WhatIfAnalyzer,
+};
+pub use types::*;
 
 /// FP&A Module configuration
 #[derive(Debug, Clone)]
@@ -87,8 +90,7 @@ impl FPAModule {
 
     /// Create a hedge optimizer with default settings
     pub fn create_optimizer(&self, objective: OptimizationObjective) -> HedgeOptimizer {
-        HedgeOptimizer::new(objective)
-            .with_mc_engine(self.create_mc_engine())
+        HedgeOptimizer::new(objective).with_mc_engine(self.create_mc_engine())
     }
 
     /// Create a what-if analyzer
@@ -156,49 +158,43 @@ mod tests {
                 base_costs: 8_000_000.0,
                 expected_margin: 0.20,
                 currency: "USD".to_string(),
-                assumptions: vec![
-                    Assumption {
-                        name: "Revenue".to_string(),
-                        category: AssumptionCategory::Revenue,
-                        base_value: 10_000_000.0,
-                        optimistic_value: 11_000_000.0,
-                        pessimistic_value: 9_000_000.0,
-                        distribution: Distribution::Normal {
-                            mean: 10_000_000.0,
-                            std_dev: 500_000.0,
-                        },
+                assumptions: vec![Assumption {
+                    name: "Revenue".to_string(),
+                    category: AssumptionCategory::Revenue,
+                    base_value: 10_000_000.0,
+                    optimistic_value: 11_000_000.0,
+                    pessimistic_value: 9_000_000.0,
+                    distribution: Distribution::Normal {
+                        mean: 10_000_000.0,
+                        std_dev: 500_000.0,
                     },
-                ],
+                }],
             },
-            risk_factors: vec![
-                RiskFactor {
-                    id: Uuid::new_v4(),
-                    name: "FDA Delay".to_string(),
-                    category: RiskCategory::Regulatory,
-                    surface_id: Some("FDA-DRUG-001".to_string()),
-                    probability: 0.25,
-                    impact: 1_000_000.0,
-                    impact_distribution: Distribution::Triangular {
-                        min: 500_000.0,
-                        mode: 1_000_000.0,
-                        max: 2_000_000.0,
-                    },
-                    correlations: vec![],
-                    hedgeable: true,
-                    hedge_effectiveness: Some(0.75),
+            risk_factors: vec![RiskFactor {
+                id: Uuid::new_v4(),
+                name: "FDA Delay".to_string(),
+                category: RiskCategory::Regulatory,
+                surface_id: Some("FDA-DRUG-001".to_string()),
+                probability: 0.25,
+                impact: 1_000_000.0,
+                impact_distribution: Distribution::Triangular {
+                    min: 500_000.0,
+                    mode: 1_000_000.0,
+                    max: 2_000_000.0,
                 },
-            ],
+                correlations: vec![],
+                hedgeable: true,
+                hedge_effectiveness: Some(0.75),
+            }],
             timeline_expectations: TimelineExpectations {
-                milestones: vec![
-                    Milestone {
-                        id: Uuid::new_v4(),
-                        name: "Drug Approval".to_string(),
-                        expected_date: Utc::now(),
-                        date_variance_days: 60,
-                        delay_impact_per_day: 5_000.0,
-                        surface_id: Some("FDA-DRUG-001".to_string()),
-                    },
-                ],
+                milestones: vec![Milestone {
+                    id: Uuid::new_v4(),
+                    name: "Drug Approval".to_string(),
+                    expected_date: Utc::now(),
+                    date_variance_days: 60,
+                    delay_impact_per_day: 5_000.0,
+                    surface_id: Some("FDA-DRUG-001".to_string()),
+                }],
                 expected_events: vec![],
                 planning_horizon_months: 12,
             },
@@ -206,15 +202,13 @@ mod tests {
                 name: "Base Strategy".to_string(),
                 target_hedge_ratio: 0.5,
                 max_hedge_cost_pct: 0.05,
-                positions: vec![
-                    HedgePosition {
-                        surface_id: "FDA-DRUG-001".to_string(),
-                        target_size: 1000,
-                        hedged_risk_factor_id: Uuid::new_v4(),
-                        effectiveness: 0.75,
-                        estimated_cost: 25_000.0,
-                    },
-                ],
+                positions: vec![HedgePosition {
+                    surface_id: "FDA-DRUG-001".to_string(),
+                    target_size: 1000,
+                    hedged_risk_factor_id: Uuid::new_v4(),
+                    effectiveness: 0.75,
+                    estimated_cost: 25_000.0,
+                }],
                 rebalance_frequency: RebalanceFrequency::Monthly,
             },
             created_at: Utc::now(),
@@ -270,12 +264,10 @@ mod tests {
         let analyzer = module.create_what_if_analyzer();
         let scenario = create_test_scenario();
 
-        let changes = vec![
-            ParameterChange {
-                path: "risk_factors.0.probability".to_string(),
-                new_value: 0.50,
-            },
-        ];
+        let changes = vec![ParameterChange {
+            path: "risk_factors.0.probability".to_string(),
+            new_value: 0.50,
+        }];
 
         let result = analyzer.analyze(&scenario, &changes);
 

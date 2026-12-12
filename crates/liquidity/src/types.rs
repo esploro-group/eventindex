@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Unique identifier for a market maker
@@ -114,8 +114,8 @@ impl InventoryState {
 
     /// Check if within position limits
     pub fn within_limits(&self, limits: &InventoryLimits) -> bool {
-        let total_position = self.total_interval_position().abs() as u64
-            + self.total_edge_position().abs() as u64;
+        let total_position =
+            self.total_interval_position().abs() as u64 + self.total_edge_position().abs() as u64;
 
         total_position <= limits.max_total_position
             && self.total_notional.abs() <= limits.max_notional
@@ -224,8 +224,10 @@ impl Quote {
 
     /// Check if quote is two-sided
     pub fn is_two_sided(&self) -> bool {
-        self.bid_price.is_some() && self.ask_price.is_some()
-            && self.bid_quantity.is_some() && self.ask_quantity.is_some()
+        self.bid_price.is_some()
+            && self.ask_price.is_some()
+            && self.bid_quantity.is_some()
+            && self.ask_quantity.is_some()
     }
 }
 
@@ -273,8 +275,8 @@ pub struct QuoteBands {
 impl Default for QuoteBands {
     fn default() -> Self {
         Self {
-            min_spread_pct: 0.5,   // 0.5% minimum spread
-            max_spread_pct: 10.0,  // 10% maximum spread
+            min_spread_pct: 0.5,  // 0.5% minimum spread
+            max_spread_pct: 10.0, // 10% maximum spread
             min_quantity: 1,
             tick_size: 0.01,
         }
@@ -328,9 +330,18 @@ impl RebateSchedule {
         Self {
             base_rebate_bps: tier.base_rebate_bps(),
             volume_tiers: vec![
-                VolumeTier { threshold: 100_000, additional_bps: 2.0 },
-                VolumeTier { threshold: 500_000, additional_bps: 5.0 },
-                VolumeTier { threshold: 1_000_000, additional_bps: 8.0 },
+                VolumeTier {
+                    threshold: 100_000,
+                    additional_bps: 2.0,
+                },
+                VolumeTier {
+                    threshold: 500_000,
+                    additional_bps: 5.0,
+                },
+                VolumeTier {
+                    threshold: 1_000_000,
+                    additional_bps: 8.0,
+                },
             ],
             performance_bonuses: vec![
                 PerformanceBonus {
@@ -443,7 +454,11 @@ mod tests {
 
         // Use approximate comparison for floating point
         let spread = quote.spread().unwrap();
-        assert!((spread - 0.1).abs() < 0.0001, "Expected spread ~0.1, got {}", spread);
+        assert!(
+            (spread - 0.1).abs() < 0.0001,
+            "Expected spread ~0.1, got {}",
+            spread
+        );
         let mid = quote.mid_price().unwrap();
         assert!((mid - 0.5).abs() < 0.0001, "Expected mid ~0.5, got {}", mid);
         assert!(quote.is_two_sided());
@@ -452,8 +467,12 @@ mod tests {
     #[test]
     fn test_inventory_limits() {
         let mut inventory = InventoryState::new();
-        inventory.interval_positions.insert(IntervalRange::new(0, 25), 500);
-        inventory.interval_positions.insert(IntervalRange::new(25, 50), -300);
+        inventory
+            .interval_positions
+            .insert(IntervalRange::new(0, 25), 500);
+        inventory
+            .interval_positions
+            .insert(IntervalRange::new(25, 50), -300);
         inventory.total_notional = 50000.0;
         inventory.net_delta = 10000.0;
 

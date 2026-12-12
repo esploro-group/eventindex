@@ -148,7 +148,9 @@ impl InventoryManager {
     /// Get current position for an MM/Surface
     pub async fn get_position(&self, mm_id: &str, surface_id: &str) -> Option<MMPosition> {
         let positions = self.positions.read().await;
-        positions.get(&(mm_id.to_string(), surface_id.to_string())).cloned()
+        positions
+            .get(&(mm_id.to_string(), surface_id.to_string()))
+            .cloned()
     }
 
     /// Get all positions for an MM
@@ -222,7 +224,11 @@ impl InventoryManager {
     }
 
     /// Check inventory limits
-    async fn check_limits(&self, mm_id: &str, position: &MMPosition) -> Result<PositionCheckResult> {
+    async fn check_limits(
+        &self,
+        mm_id: &str,
+        position: &MMPosition,
+    ) -> Result<PositionCheckResult> {
         let limits = {
             let all_limits = self.limits.read().await;
             all_limits.get(mm_id).cloned()
@@ -245,7 +251,10 @@ impl InventoryManager {
             new_alerts.push(self.create_alert(
                 mm_id,
                 InventoryAlertType::PositionLimitBreach,
-                format!("Gross position {} exceeds limit {}", gross, limits.max_gross_position),
+                format!(
+                    "Gross position {} exceeds limit {}",
+                    gross, limits.max_gross_position
+                ),
                 AlertSeverity::Critical,
                 gross as f64,
                 limits.max_gross_position as f64,
@@ -269,7 +278,11 @@ impl InventoryManager {
             new_alerts.push(self.create_alert(
                 mm_id,
                 InventoryAlertType::NetPositionBreach,
-                format!("Net position {} exceeds limit {}", position.net_qty.abs(), limits.max_net_position),
+                format!(
+                    "Net position {} exceeds limit {}",
+                    position.net_qty.abs(),
+                    limits.max_net_position
+                ),
                 AlertSeverity::Critical,
                 position.net_qty.abs() as f64,
                 limits.max_net_position as f64,
@@ -342,7 +355,12 @@ impl InventoryManager {
     }
 
     /// Update daily P&L
-    pub async fn update_daily_pnl(&self, mm_id: &str, realized_delta: f64, market_prices: &HashMap<SurfaceId, f64>) {
+    pub async fn update_daily_pnl(
+        &self,
+        mm_id: &str,
+        realized_delta: f64,
+        market_prices: &HashMap<SurfaceId, f64>,
+    ) {
         let positions = self.get_mm_positions(mm_id).await;
 
         let mut unrealized = 0.0;
@@ -355,10 +373,12 @@ impl InventoryManager {
 
         let today = Utc::now().date_naive();
         let mut daily_pnl = self.daily_pnl.write().await;
-        let entry = daily_pnl.entry(mm_id.to_string()).or_insert_with(|| DailyPnL {
-            date: today,
-            ..Default::default()
-        });
+        let entry = daily_pnl
+            .entry(mm_id.to_string())
+            .or_insert_with(|| DailyPnL {
+                date: today,
+                ..Default::default()
+            });
 
         // Reset if new day
         if entry.date != today {
@@ -405,7 +425,10 @@ impl InventoryManager {
             let alert = self.create_alert(
                 mm_id,
                 InventoryAlertType::DailyLossBreach,
-                format!("Daily loss ${:.2} exceeds limit ${:.2}", total_loss, limits.max_daily_loss),
+                format!(
+                    "Daily loss ${:.2} exceeds limit ${:.2}",
+                    total_loss, limits.max_daily_loss
+                ),
                 AlertSeverity::Critical,
                 total_loss,
                 limits.max_daily_loss,
@@ -416,7 +439,10 @@ impl InventoryManager {
             let alert = self.create_alert(
                 mm_id,
                 InventoryAlertType::DailyLossWarning,
-                format!("Daily loss ${:.2} approaching limit ${:.2}", total_loss, limits.max_daily_loss),
+                format!(
+                    "Daily loss ${:.2} approaching limit ${:.2}",
+                    total_loss, limits.max_daily_loss
+                ),
                 AlertSeverity::Warning,
                 total_loss,
                 limits.max_daily_loss,
@@ -625,7 +651,9 @@ mod tests {
     #[tokio::test]
     async fn test_calculate_total_exposure() {
         let manager = InventoryManager::new();
-        manager.register_limits("MM-001", InventoryLimits::default()).await;
+        manager
+            .register_limits("MM-001", InventoryLimits::default())
+            .await;
 
         // Add positions on multiple surfaces
         let update1 = PositionUpdate {
@@ -657,7 +685,9 @@ mod tests {
     #[tokio::test]
     async fn test_daily_pnl_tracking() {
         let manager = InventoryManager::new();
-        manager.register_limits("MM-001", InventoryLimits::default()).await;
+        manager
+            .register_limits("MM-001", InventoryLimits::default())
+            .await;
 
         let mut prices = HashMap::new();
         prices.insert("TEST".to_string(), 0.70);

@@ -1,9 +1,11 @@
 mod engine;
-mod order_book;
 mod matching;
+mod order_book;
 mod storage;
 
 pub use engine::MarketEngineModule;
-pub use order_book::{OrderBook, OrderBookSummary, MarketKey, MarketOrderBook, HalfBook, PriceLevel};
 pub use matching::{MatchingEngine, OrderResult};
+pub use order_book::{
+    HalfBook, MarketKey, MarketOrderBook, OrderBook, OrderBookSummary, PriceLevel,
+};
 pub use storage::{MarketStorage, StorageStats};

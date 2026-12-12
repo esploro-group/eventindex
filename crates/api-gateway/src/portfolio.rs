@@ -6,10 +6,10 @@
 //! - Exposure tracking
 //! - Portfolio snapshots
 
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
 use uuid::Uuid;
 
 use crate::types::*;
@@ -137,33 +137,42 @@ impl PortfolioService {
         // Add sample market data
         {
             let mut market_data = self.market_data.write().unwrap();
-            market_data.insert("FDA-APPROVAL-XYZ-2025".to_string(), MarketDataSnapshot {
-                surface_id: "FDA-APPROVAL-XYZ-2025".to_string(),
-                best_bid: Some(0.62),
-                best_ask: Some(0.65),
-                last_price: Some(0.63),
-                volume_24h: 150_000,
-                implied_probability: Some(0.63),
-                timestamp: Utc::now(),
-            });
-            market_data.insert("FED-RATE-MAR-2025".to_string(), MarketDataSnapshot {
-                surface_id: "FED-RATE-MAR-2025".to_string(),
-                best_bid: Some(0.45),
-                best_ask: Some(0.48),
-                last_price: Some(0.46),
-                volume_24h: 500_000,
-                implied_probability: Some(0.46),
-                timestamp: Utc::now(),
-            });
-            market_data.insert("CPI-PRINT-Q1-2025".to_string(), MarketDataSnapshot {
-                surface_id: "CPI-PRINT-Q1-2025".to_string(),
-                best_bid: Some(0.55),
-                best_ask: Some(0.58),
-                last_price: Some(0.56),
-                volume_24h: 300_000,
-                implied_probability: Some(0.56),
-                timestamp: Utc::now(),
-            });
+            market_data.insert(
+                "FDA-APPROVAL-XYZ-2025".to_string(),
+                MarketDataSnapshot {
+                    surface_id: "FDA-APPROVAL-XYZ-2025".to_string(),
+                    best_bid: Some(0.62),
+                    best_ask: Some(0.65),
+                    last_price: Some(0.63),
+                    volume_24h: 150_000,
+                    implied_probability: Some(0.63),
+                    timestamp: Utc::now(),
+                },
+            );
+            market_data.insert(
+                "FED-RATE-MAR-2025".to_string(),
+                MarketDataSnapshot {
+                    surface_id: "FED-RATE-MAR-2025".to_string(),
+                    best_bid: Some(0.45),
+                    best_ask: Some(0.48),
+                    last_price: Some(0.46),
+                    volume_24h: 500_000,
+                    implied_probability: Some(0.46),
+                    timestamp: Utc::now(),
+                },
+            );
+            market_data.insert(
+                "CPI-PRINT-Q1-2025".to_string(),
+                MarketDataSnapshot {
+                    surface_id: "CPI-PRINT-Q1-2025".to_string(),
+                    best_bid: Some(0.55),
+                    best_ask: Some(0.58),
+                    last_price: Some(0.56),
+                    volume_24h: 300_000,
+                    implied_probability: Some(0.56),
+                    timestamp: Utc::now(),
+                },
+            );
         }
 
         // Add sample portfolio
@@ -242,16 +251,14 @@ impl PortfolioService {
                         max_auto_size: 50_000.0,
                         eligible_surfaces: Vec::new(),
                     },
-                    approved_venues: vec![
-                        ApprovedVenue {
-                            venue_id: "INTERNAL".to_string(),
-                            venue_name: "Internal Matching".to_string(),
-                            venue_type: VenueType::Internal,
-                            enabled: true,
-                            daily_limit: 50_000_000.0,
-                            daily_used: 0.0,
-                        },
-                    ],
+                    approved_venues: vec![ApprovedVenue {
+                        venue_id: "INTERNAL".to_string(),
+                        venue_name: "Internal Matching".to_string(),
+                        venue_type: VenueType::Internal,
+                        enabled: true,
+                        daily_limit: 50_000_000.0,
+                        daily_used: 0.0,
+                    }],
                 },
                 last_updated: Utc::now(),
             },
@@ -270,7 +277,8 @@ impl PortfolioService {
         let mut portfolios = self.portfolios.write().unwrap();
 
         if let Some(portfolio) = portfolios.get_mut(hedger_id) {
-            let position = portfolio.positions
+            let position = portfolio
+                .positions
                 .entry(surface_id.to_string())
                 .or_insert_with(|| PositionState {
                     surface_id: surface_id.to_string(),
@@ -290,8 +298,9 @@ impl PortfolioService {
             // Update average price (simplified)
             if position.net_quantity == 0 {
                 position.average_price = price;
-            } else if (position.net_quantity > 0 && signed_quantity > 0) ||
-                      (position.net_quantity < 0 && signed_quantity < 0) {
+            } else if (position.net_quantity > 0 && signed_quantity > 0)
+                || (position.net_quantity < 0 && signed_quantity < 0)
+            {
                 // Adding to position
                 let total_cost = position.average_price * position.net_quantity.abs() as f64
                     + price * quantity as f64;
@@ -342,7 +351,8 @@ impl PortfolioService {
         let portfolio = portfolios.get(hedger_id)?;
 
         // Build surface positions
-        let surface_positions: Vec<SurfacePosition> = portfolio.positions
+        let surface_positions: Vec<SurfacePosition> = portfolio
+            .positions
             .values()
             .map(|pos| {
                 let surface_info = surfaces.get(&pos.surface_id);
@@ -351,8 +361,7 @@ impl PortfolioService {
                     .and_then(|m| m.last_price)
                     .unwrap_or(pos.average_price);
 
-                let unrealized_pnl = (current_price - pos.average_price)
-                    * pos.net_quantity as f64;
+                let unrealized_pnl = (current_price - pos.average_price) * pos.net_quantity as f64;
 
                 SurfacePosition {
                     surface_id: pos.surface_id.clone(),
@@ -372,14 +381,14 @@ impl PortfolioService {
                     status: surface_info
                         .map(|s| s.status)
                         .unwrap_or(PositionStatus::Active),
-                    expected_resolution: surface_info
-                        .and_then(|s| s.expected_resolution),
+                    expected_resolution: surface_info.and_then(|s| s.expected_resolution),
                 }
             })
             .collect();
 
         // Calculate CRR metrics
-        let crr_metrics = self.calculate_crr_metrics(&surface_positions, &portfolio.unhedged_exposures);
+        let crr_metrics =
+            self.calculate_crr_metrics(&surface_positions, &portfolio.unhedged_exposures);
 
         Some(PortfolioView {
             hedger_id: hedger_id.to_string(),
@@ -399,12 +408,11 @@ impl PortfolioService {
         unhedged: &[UnhedgedExposure],
     ) -> CRRDashboard {
         // Calculate total hedged value
-        let total_hedged: f64 = positions.iter()
-            .map(|p| p.notional_value)
-            .sum();
+        let total_hedged: f64 = positions.iter().map(|p| p.notional_value).sum();
 
         // Calculate total unhedged exposure
-        let total_unhedged: f64 = unhedged.iter()
+        let total_unhedged: f64 = unhedged
+            .iter()
             .map(|e| e.estimated_impact * e.probability)
             .sum();
 
@@ -427,20 +435,22 @@ impl PortfolioService {
         };
 
         // Surface performance
-        let surface_performance: Vec<SurfaceMetrics> = positions.iter()
+        let surface_performance: Vec<SurfaceMetrics> = positions
+            .iter()
             .map(|p| SurfaceMetrics {
                 surface_id: p.surface_id.clone(),
                 surface_name: p.surface_name.clone(),
                 total_pnl: p.unrealized_pnl + p.realized_pnl,
-                win_rate: 0.65, // Simplified
-                trade_count: 10, // Simplified
+                win_rate: 0.65,                  // Simplified
+                trade_count: 10,                 // Simplified
                 avg_hold_time_hours: 24.0 * 7.0, // Simplified
                 crr_contribution: (p.notional_value / total_hedged.max(1.0)) * crr,
             })
             .collect();
 
         // Risk timeline
-        let risk_timeline: Vec<TimelineEvent> = positions.iter()
+        let risk_timeline: Vec<TimelineEvent> = positions
+            .iter()
             .filter_map(|p| {
                 p.expected_resolution.map(|date| TimelineEvent {
                     event_id: Uuid::new_v4().to_string(),
@@ -455,7 +465,8 @@ impl PortfolioService {
             .collect();
 
         // CRR trend (sample data)
-        let crr_trend: Vec<CRRDataPoint> = (0..30).rev()
+        let crr_trend: Vec<CRRDataPoint> = (0..30)
+            .rev()
             .map(|days_ago| CRRDataPoint {
                 date: Utc::now() - chrono::Duration::days(days_ago),
                 crr_value: crr - (days_ago as f64 * 0.5).min(20.0),
@@ -520,13 +531,16 @@ mod tests {
         // Add surface
         {
             let mut surfaces = service.surfaces.write().unwrap();
-            surfaces.insert("SURFACE-1".to_string(), SurfaceInfo {
-                surface_id: "SURFACE-1".to_string(),
-                name: "Test Surface".to_string(),
-                category: SurfaceCategory::Regulatory,
-                expected_resolution: None,
-                status: PositionStatus::Active,
-            });
+            surfaces.insert(
+                "SURFACE-1".to_string(),
+                SurfaceInfo {
+                    surface_id: "SURFACE-1".to_string(),
+                    name: "Test Surface".to_string(),
+                    category: SurfaceCategory::Regulatory,
+                    expected_resolution: None,
+                    status: PositionStatus::Active,
+                },
+            );
         }
 
         // Record buy trade

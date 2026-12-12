@@ -16,12 +16,12 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use analytics::{
-    AnalyticsStore, HeatmapGenerator, MemoryStore, PriceObservation, ProbabilityCurve,
-    ProbabilityCalculator, DeltaHeatmap, OHLCVBar, TimeResolution, VolumeProfile,
-    CorrelationMatrix, SurfaceType, StorageStats,
+    AnalyticsStore, CorrelationMatrix, DeltaHeatmap, HeatmapGenerator, MemoryStore, OHLCVBar,
+    PriceObservation, ProbabilityCalculator, ProbabilityCurve, StorageStats, SurfaceType,
+    TimeResolution, VolumeProfile,
 };
 
-use crate::handlers::{ApiResponse, ApiError};
+use crate::handlers::{ApiError, ApiResponse};
 
 /// Analytics state shared across handlers
 pub struct AnalyticsState {
@@ -94,13 +94,15 @@ pub struct TimeRangeQuery {
 
 impl TimeRangeQuery {
     pub fn resolve(&self) -> (DateTime<Utc>, DateTime<Utc>) {
-        let to = self.to
+        let to = self
+            .to
             .as_ref()
             .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
             .map(|dt| dt.with_timezone(&Utc))
             .unwrap_or_else(Utc::now);
 
-        let from = self.from
+        let from = self
+            .from
             .as_ref()
             .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
             .map(|dt| dt.with_timezone(&Utc))
@@ -214,12 +216,16 @@ impl From<ProbabilityCurve> for ProbabilityCurveResponse {
             confidence_upper: curve.confidence_upper,
             days_to_resolution: curve.days_to_resolution,
             method: format!("{:?}", curve.method),
-            curve_points: curve.curve_points.into_iter().map(|p| CurvePointResponse {
-                days_offset: p.days_offset,
-                date: p.date,
-                probability: p.probability,
-                std_error: p.std_error,
-            }).collect(),
+            curve_points: curve
+                .curve_points
+                .into_iter()
+                .map(|p| CurvePointResponse {
+                    days_offset: p.days_offset,
+                    date: p.date,
+                    probability: p.probability,
+                    std_error: p.std_error,
+                })
+                .collect(),
             timestamp: curve.timestamp,
         }
     }
@@ -250,12 +256,16 @@ impl From<DeltaHeatmap> for HeatmapResponse {
         Self {
             surface_id: heatmap.surface_id,
             resolution_date: heatmap.resolution_date,
-            cells: heatmap.cells.into_iter().map(|c| HeatmapCellResponse {
-                delay_days: c.delay_days,
-                delta: c.delta,
-                dollar_impact: c.dollar_impact,
-                confidence: c.confidence,
-            }).collect(),
+            cells: heatmap
+                .cells
+                .into_iter()
+                .map(|c| HeatmapCellResponse {
+                    delay_days: c.delay_days,
+                    delta: c.delta,
+                    dollar_impact: c.dollar_impact,
+                    confidence: c.confidence,
+                })
+                .collect(),
             max_delta: heatmap.max_delta,
             min_delta: heatmap.min_delta,
             avg_delta: heatmap.avg_delta,
@@ -274,7 +284,8 @@ pub async fn get_price_history(
 ) -> Result<Json<ApiResponse<PriceHistoryResponse>>, ApiError> {
     let (from, to) = query.resolve();
 
-    let prices = state.store
+    let prices = state
+        .store
         .query_prices(&surface_id, from, to, TimeResolution::Minute)
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?;
@@ -295,7 +306,8 @@ pub async fn get_latest_price(
     State(state): State<Arc<AnalyticsState>>,
     Path(surface_id): Path<String>,
 ) -> Result<Json<ApiResponse<PriceDataPoint>>, ApiError> {
-    let price = state.store
+    let price = state
+        .store
         .get_latest_price(&surface_id)
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?
@@ -324,7 +336,8 @@ pub async fn get_ohlcv(
         Some(other) => return Err(ApiError::new(&format!("Invalid resolution: {}", other))),
     };
 
-    let bars = state.store
+    let bars = state
+        .store
         .get_ohlcv(&surface_id, from, to, resolution)
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?;
@@ -348,7 +361,8 @@ pub async fn get_twap(
 ) -> Result<Json<ApiResponse<f64>>, ApiError> {
     let (from, to) = query.resolve();
 
-    let twap = state.store
+    let twap = state
+        .store
         .get_twap(&surface_id, from, to)
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?;
@@ -364,7 +378,8 @@ pub async fn get_vwap(
 ) -> Result<Json<ApiResponse<f64>>, ApiError> {
     let (from, to) = query.resolve();
 
-    let vwap = state.store
+    let vwap = state
+        .store
         .get_vwap(&surface_id, from, to)
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?;
@@ -380,7 +395,8 @@ pub async fn get_volume_profile(
 ) -> Result<Json<ApiResponse<VolumeProfile>>, ApiError> {
     let (from, to) = query.resolve();
 
-    let profile = state.store
+    let profile = state
+        .store
         .get_volume_profile(&surface_id, from, to, 20)
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?;
@@ -398,7 +414,8 @@ pub async fn get_probability_curve(
         .map(|dt| dt.with_timezone(&Utc))
         .map_err(|_| ApiError::new("Invalid resolution_date format"))?;
 
-    let curve = state.probability_calc
+    let curve = state
+        .probability_calc
         .calculate_from_store(state.store.as_ref(), &surface_id, resolution_date, 7)
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?;
@@ -425,8 +442,15 @@ pub async fn get_heatmap(
         _ => SurfaceType::Generic,
     };
 
-    let heatmap = state.heatmap_gen
-        .generate_from_store(state.store.as_ref(), &surface_id, resolution_date, surface_type, 30)
+    let heatmap = state
+        .heatmap_gen
+        .generate_from_store(
+            state.store.as_ref(),
+            &surface_id,
+            resolution_date,
+            surface_type,
+            30,
+        )
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?;
 
@@ -440,16 +464,20 @@ pub async fn get_correlation(
 ) -> Result<Json<ApiResponse<CorrelationMatrix>>, ApiError> {
     let (from, to) = query.time_range.resolve();
 
-    let surface_ids: Vec<String> = query.surfaces
+    let surface_ids: Vec<String> = query
+        .surfaces
         .split(',')
         .map(|s| s.trim().to_string())
         .collect();
 
     if surface_ids.len() < 2 {
-        return Err(ApiError::new("At least 2 surfaces required for correlation"));
+        return Err(ApiError::new(
+            "At least 2 surfaces required for correlation",
+        ));
     }
 
-    let matrix = state.store
+    let matrix = state
+        .store
         .get_correlation_matrix(&surface_ids, from, to)
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?;
@@ -461,7 +489,8 @@ pub async fn get_correlation(
 pub async fn get_analytics_stats(
     State(state): State<Arc<AnalyticsState>>,
 ) -> Result<Json<ApiResponse<StorageStats>>, ApiError> {
-    let stats = state.store
+    let stats = state
+        .store
         .get_storage_stats()
         .await
         .map_err(|e| ApiError::new(&e.to_string()))?;

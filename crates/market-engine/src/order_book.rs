@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, HashMap};
 use eventindex_shared::types::*;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
 
 /// Key for identifying a specific market within a surface
 /// Markets are segmented by instrument type (interval range or edge strike)
@@ -10,7 +10,7 @@ pub enum MarketKey {
     Standard,
     /// Interval claim market with specific range
     IntervalClaim {
-        lower_bound_cents: i64,  // Using cents for hashability
+        lower_bound_cents: i64, // Using cents for hashability
         upper_bound_cents: i64,
     },
     /// Edge strike market with specific parameters
@@ -312,9 +312,7 @@ impl OrderBook {
 
     /// Get best ask across all markets (legacy)
     pub fn get_best_ask(&self) -> Option<&Order> {
-        self.asks
-            .iter()
-            .find_map(|(_, orders)| orders.first())
+        self.asks.iter().find_map(|(_, orders)| orders.first())
     }
 
     /// Get total order count
@@ -329,8 +327,18 @@ impl OrderBook {
             surface_id: self.surface_id.clone(),
             bid_levels: self.bids.len(),
             ask_levels: self.asks.len(),
-            total_bid_quantity: self.bids.values().flat_map(|v| v.iter()).map(|o| o.quantity).sum(),
-            total_ask_quantity: self.asks.values().flat_map(|v| v.iter()).map(|o| o.quantity).sum(),
+            total_bid_quantity: self
+                .bids
+                .values()
+                .flat_map(|v| v.iter())
+                .map(|o| o.quantity)
+                .sum(),
+            total_ask_quantity: self
+                .asks
+                .values()
+                .flat_map(|v| v.iter())
+                .map(|o| o.quantity)
+                .sum(),
             market_count: self.markets.len(),
             best_bid: self.bids.keys().rev().next().copied(),
             best_ask: self.asks.keys().next().copied(),
@@ -391,7 +399,12 @@ mod tests {
         }
     }
 
-    fn create_edge_strike_order(side: OrderSide, price: u64, threshold: f64, direction: StrikeDirection) -> Order {
+    fn create_edge_strike_order(
+        side: OrderSide,
+        price: u64,
+        threshold: f64,
+        direction: StrikeDirection,
+    ) -> Order {
         Order {
             id: Uuid::new_v4(),
             surface_id: "TEST".to_string(),
@@ -414,20 +427,30 @@ mod tests {
     #[test]
     fn test_market_key_creation() {
         let limit_order = create_test_order(OrderSide::Buy, 100, 10);
-        assert_eq!(MarketKey::from_order_type(&limit_order.order_type), MarketKey::Standard);
+        assert_eq!(
+            MarketKey::from_order_type(&limit_order.order_type),
+            MarketKey::Standard
+        );
 
         let interval_order = create_interval_order(OrderSide::Buy, 100, 0.0, 100.0);
         match MarketKey::from_order_type(&interval_order.order_type) {
-            MarketKey::IntervalClaim { lower_bound_cents, upper_bound_cents } => {
+            MarketKey::IntervalClaim {
+                lower_bound_cents,
+                upper_bound_cents,
+            } => {
                 assert_eq!(lower_bound_cents, 0);
                 assert_eq!(upper_bound_cents, 10000);
             }
             _ => panic!("Expected IntervalClaim"),
         }
 
-        let edge_order = create_edge_strike_order(OrderSide::Buy, 100, 50.0, StrikeDirection::Above);
+        let edge_order =
+            create_edge_strike_order(OrderSide::Buy, 100, 50.0, StrikeDirection::Above);
         match MarketKey::from_order_type(&edge_order.order_type) {
-            MarketKey::EdgeStrike { threshold_cents, direction } => {
+            MarketKey::EdgeStrike {
+                threshold_cents,
+                direction,
+            } => {
                 assert_eq!(threshold_cents, 5000);
                 assert_eq!(direction, StrikeDirection::Above);
             }
@@ -458,7 +481,8 @@ mod tests {
         let standard_order = create_test_order(OrderSide::Buy, 100, 10);
         let interval_order_1 = create_interval_order(OrderSide::Buy, 50, 0.0, 50.0);
         let interval_order_2 = create_interval_order(OrderSide::Buy, 60, 50.0, 100.0);
-        let edge_order = create_edge_strike_order(OrderSide::Sell, 40, 75.0, StrikeDirection::Above);
+        let edge_order =
+            create_edge_strike_order(OrderSide::Sell, 40, 75.0, StrikeDirection::Above);
 
         book.add_order(standard_order);
         book.add_order(interval_order_1);

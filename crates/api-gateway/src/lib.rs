@@ -7,25 +7,25 @@
 //! - Real-time updates via WebSocket
 //! - Role-based access control
 
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use std::sync::Arc;
 use tracing::info;
 
-pub mod types;
-pub mod portfolio;
-pub mod handlers;
-pub mod router;
-pub mod auth;
 pub mod analytics_handlers;
+pub mod auth;
+pub mod handlers;
+pub mod portfolio;
+pub mod router;
+pub mod types;
 
-pub use types::*;
-pub use portfolio::PortfolioService;
-pub use handlers::AppState;
-pub use router::{create_router, create_analytics_router, create_combined_router, ServerConfig};
-pub use auth::{SessionStore, AuthInfo, PermissionRequirement};
 pub use analytics_handlers::AnalyticsState;
+pub use auth::{AuthInfo, PermissionRequirement, SessionStore};
+pub use handlers::AppState;
+pub use portfolio::PortfolioService;
+pub use router::{create_analytics_router, create_combined_router, create_router, ServerConfig};
+pub use types::*;
 
 /// API Gateway configuration
 #[derive(Debug, Clone)]

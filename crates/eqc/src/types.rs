@@ -81,7 +81,10 @@ pub enum EventType {
     /// Scalar outcome within a range
     Scalar { min: f64, max: f64, unit: String },
     /// Date-based outcome
-    DateBased { earliest: DateTime<Utc>, latest: DateTime<Utc> },
+    DateBased {
+        earliest: DateTime<Utc>,
+        latest: DateTime<Utc>,
+    },
     /// Categorical outcome
     Categorical { options: Vec<String> },
 }
@@ -90,7 +93,10 @@ pub enum EventType {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ResolutionMechanism {
     /// Government/regulatory announcement
-    OfficialAnnouncement { source: String, expected_format: String },
+    OfficialAnnouncement {
+        source: String,
+        expected_format: String,
+    },
     /// Data feed from provider
     DataFeed { provider: String, feed_id: String },
     /// Third-party oracle
@@ -98,7 +104,10 @@ pub enum ResolutionMechanism {
     /// Manual adjudication
     Manual { adjudicator: String },
     /// Multiple source consensus
-    MultiSource { sources: Vec<String>, consensus_threshold: f64 },
+    MultiSource {
+        sources: Vec<String>,
+        consensus_threshold: f64,
+    },
 }
 
 /// Interval definition for ladder contracts
@@ -150,9 +159,9 @@ impl Default for ContractSpecifications {
 /// Trading hours specification
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TradingHours {
-    pub start_utc: String,  // "09:00"
-    pub end_utc: String,    // "17:00"
-    pub trading_days: Vec<String>,  // ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    pub start_utc: String,         // "09:00"
+    pub end_utc: String,           // "17:00"
+    pub trading_days: Vec<String>, // ["Mon", "Tue", "Wed", "Thu", "Fri"]
 }
 
 /// Data source for resolution
@@ -279,7 +288,10 @@ impl ProposalStatus {
     }
 
     pub fn is_terminal(&self) -> bool {
-        matches!(self, Self::Approved | Self::Rejected | Self::Withdrawn | Self::Delisted)
+        matches!(
+            self,
+            Self::Approved | Self::Rejected | Self::Withdrawn | Self::Delisted
+        )
     }
 
     pub fn can_trade(&self) -> bool {
@@ -308,7 +320,7 @@ impl Default for EQCCommittee {
             committee_id: "EQC-DEFAULT".to_string(),
             members: Vec::new(),
             quorum_pct: 60.0,
-            approval_threshold_pct: 66.7,  // 2/3 majority
+            approval_threshold_pct: 66.7, // 2/3 majority
             review_period_days: 14,
         }
     }
@@ -481,7 +493,7 @@ impl Default for DisputeWindowConfig {
         Self {
             initial_dispute_hours: 24,
             panel_review_hours: 48,
-            arbitrator_hours: 168,  // 7 days
+            arbitrator_hours: 168, // 7 days
         }
     }
 }
@@ -509,10 +521,20 @@ pub struct EQCEvent {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum EQCEventType {
     ProposalSubmitted,
-    StatusChanged { from: ProposalStatus, to: ProposalStatus },
-    StageStarted { stage: EvaluationStageType },
-    StageCompleted { stage: EvaluationStageType, outcome: StageOutcome },
-    VoteCast { decision: VoteDecision },
+    StatusChanged {
+        from: ProposalStatus,
+        to: ProposalStatus,
+    },
+    StageStarted {
+        stage: EvaluationStageType,
+    },
+    StageCompleted {
+        stage: EvaluationStageType,
+        outcome: StageOutcome,
+    },
+    VoteCast {
+        decision: VoteDecision,
+    },
     CommentAdded,
     DocumentUploaded,
     RevisionRequested,
@@ -572,8 +594,8 @@ mod tests {
             review_period_days: 14,
         };
 
-        assert_eq!(committee.quorum_count(), 2);  // 60% of 3 = 1.8, ceil = 2
-        assert_eq!(committee.approval_count(3), 3);  // 66.7% of 3 = 2.0, ceil = 3
+        assert_eq!(committee.quorum_count(), 2); // 60% of 3 = 1.8, ceil = 2
+        assert_eq!(committee.approval_count(3), 3); // 66.7% of 3 = 2.0, ceil = 3
     }
 
     #[test]
@@ -582,10 +604,7 @@ mod tests {
             EvaluationStageType::InitialScreening.next_stage(),
             Some(EvaluationStageType::LegalReview)
         );
-        assert_eq!(
-            EvaluationStageType::FinalVote.next_stage(),
-            None
-        );
+        assert_eq!(EvaluationStageType::FinalVote.next_stage(), None);
     }
 
     #[test]
@@ -595,7 +614,9 @@ mod tests {
             name: "FDA Drug Approval - XYZ Pharma".to_string(),
             description: "Binary outcome on FDA approval decision".to_string(),
             category: SurfaceCategory::Regulatory,
-            event_type: EventType::Binary { description: "Approved or Not Approved".to_string() },
+            event_type: EventType::Binary {
+                description: "Approved or Not Approved".to_string(),
+            },
             resolution_mechanism: ResolutionMechanism::OfficialAnnouncement {
                 source: "FDA.gov".to_string(),
                 expected_format: "Press Release".to_string(),
@@ -633,6 +654,9 @@ mod tests {
 
         assert_eq!(proposal.proposed_by, "HEDGER-PHARMA-001");
         assert_eq!(proposal.status, ProposalStatus::Submitted);
-        assert_eq!(proposal.surface_definition.category, SurfaceCategory::Regulatory);
+        assert_eq!(
+            proposal.surface_definition.category,
+            SurfaceCategory::Regulatory
+        );
     }
 }

@@ -1,6 +1,6 @@
-use eventindex_shared::types::*;
 use crate::order_book::OrderBook;
 use chrono::Utc;
+use eventindex_shared::types::*;
 use std::collections::HashMap;
 use tracing::{debug, info};
 use uuid::Uuid;
@@ -61,7 +61,8 @@ impl MatchingEngine {
         if remaining_quantity > 0 {
             let resting_order = order.clone();
 
-            let order_book = self.order_books
+            let order_book = self
+                .order_books
                 .entry(order.surface_id.clone())
                 .or_insert_with(|| OrderBook::new(order.surface_id.clone()));
             order_book.add_order(resting_order.clone());
@@ -311,9 +312,13 @@ impl MatchingEngine {
     /// Update positions based on a trade
     fn update_positions(&mut self, trade: &Trade) {
         // We need hedger IDs from the orders - look them up
-        let buyer_hedger_id = self.orders.get(&trade.buyer_order_id)
+        let buyer_hedger_id = self
+            .orders
+            .get(&trade.buyer_order_id)
             .map(|o| o.hedger_id.clone());
-        let seller_hedger_id = self.orders.get(&trade.seller_order_id)
+        let seller_hedger_id = self
+            .orders
+            .get(&trade.seller_order_id)
             .map(|o| o.hedger_id.clone());
 
         // Update buyer position (long)
@@ -369,7 +374,8 @@ impl MatchingEngine {
             let new_notional = trade.quantity as f64 * trade.price as f64;
             position.quantity -= trade.quantity as i64;
             if position.quantity != 0 {
-                position.average_price = (old_notional + new_notional) / position.quantity.abs() as f64;
+                position.average_price =
+                    (old_notional + new_notional) / position.quantity.abs() as f64;
             }
             position.last_updated = Utc::now();
         }

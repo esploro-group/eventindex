@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use std::sync::Arc;
 use tracing::info;
 
-use eventindex_shared::KeyManager;
 use crate::matching::MatchingEngine;
+use eventindex_shared::KeyManager;
 
 /// Simplified config structure for the market engine
 #[derive(Debug, Clone)]
@@ -56,10 +56,7 @@ pub struct MarketEngineModule {
 }
 
 impl MarketEngineModule {
-    pub async fn new(
-        config: MarketEngineConfig,
-        key_manager: Arc<KeyManager>,
-    ) -> Result<Self> {
+    pub async fn new(config: MarketEngineConfig, key_manager: Arc<KeyManager>) -> Result<Self> {
         info!("Creating market engine module");
 
         Ok(Self {
@@ -83,31 +80,33 @@ impl MarketEngineModule {
 impl Module for MarketEngineModule {
     async fn start(&self) -> Result<()> {
         info!("Starting market engine module");
-        self.is_running.store(true, std::sync::atomic::Ordering::Relaxed);
-        
+        self.is_running
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+
         // TODO: Initialize sled database
         // TODO: Start matching engine background tasks
         // TODO: Setup async-nng connections
-        
+
         info!("Market engine module started");
         Ok(())
     }
 
     async fn stop(&self) -> Result<()> {
         info!("Stopping market engine module");
-        self.is_running.store(false, std::sync::atomic::Ordering::Relaxed);
-        
+        self.is_running
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+
         // TODO: Graceful shutdown of matching engine
         // TODO: Close database connections
         // TODO: Close async-nng connections
-        
+
         info!("Market engine module stopped");
         Ok(())
     }
 
     async fn health_check(&self) -> Result<ModuleStatus> {
         let is_running = self.is_running.load(std::sync::atomic::Ordering::Relaxed);
-        
+
         if is_running {
             // TODO: Check database health
             // TODO: Check matching engine health
@@ -129,17 +128,23 @@ mod tests {
     #[tokio::test]
     async fn test_market_engine_lifecycle() {
         let engine = MarketEngineModule::new_default().await.unwrap();
-        
+
         // Test initial state
         assert_eq!(engine.name(), "market-engine");
-        assert_eq!(engine.health_check().await.unwrap(), ModuleStatus::Unhealthy);
-        
+        assert_eq!(
+            engine.health_check().await.unwrap(),
+            ModuleStatus::Unhealthy
+        );
+
         // Test start
         assert!(engine.start().await.is_ok());
         assert_eq!(engine.health_check().await.unwrap(), ModuleStatus::Healthy);
-        
+
         // Test stop
         assert!(engine.stop().await.is_ok());
-        assert_eq!(engine.health_check().await.unwrap(), ModuleStatus::Unhealthy);
+        assert_eq!(
+            engine.health_check().await.unwrap(),
+            ModuleStatus::Unhealthy
+        );
     }
 }

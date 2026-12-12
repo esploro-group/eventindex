@@ -1,20 +1,20 @@
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use tracing::info;
 
 // Module exports
-pub mod feeds;
 pub mod aggregator;
-pub mod storage;
-pub mod signing;
 pub mod dispute;
+pub mod feeds;
+pub mod signing;
+pub mod storage;
 
-pub use feeds::*;
 pub use aggregator::*;
-pub use storage::*;
-pub use signing::*;
 pub use dispute::*;
+pub use feeds::*;
+pub use signing::*;
+pub use storage::*;
 
 /// Oracle configuration
 #[derive(Debug, Clone)]

@@ -5,7 +5,7 @@
 //! - Quote validation throughput
 //! - Inventory updates
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion, BenchmarkId, Throughput};
+use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use liquidity::types::*;
 use liquidity::validation::*;
 use std::collections::HashMap;
@@ -47,9 +47,7 @@ fn bench_quote_validation(c: &mut Criterion) {
 
     group.bench_function("validate_valid_quote", |b| {
         let quote = create_test_quote(0);
-        b.iter(|| {
-            black_box(validator.validate_quote(&quote, None))
-        });
+        b.iter(|| black_box(validator.validate_quote(&quote, None)));
     });
 
     // Quote with validation warnings
@@ -65,9 +63,7 @@ fn bench_quote_validation(c: &mut Criterion) {
             bid_quantity: Some(100),
             ask_quantity: Some(100),
         };
-        b.iter(|| {
-            black_box(validator.validate_quote(&quote, None))
-        });
+        b.iter(|| black_box(validator.validate_quote(&quote, None)));
     });
 
     group.finish();

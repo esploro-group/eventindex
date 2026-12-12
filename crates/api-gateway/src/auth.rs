@@ -125,7 +125,10 @@ impl SessionStore {
     /// Validate a token and return the session
     pub fn validate_token(&self, token: &str) -> Option<Session> {
         let sessions = self.sessions.read().unwrap();
-        sessions.get(token).cloned().filter(|s| s.expires_at > Utc::now())
+        sessions
+            .get(token)
+            .cloned()
+            .filter(|s| s.expires_at > Utc::now())
     }
 
     /// Create a new session
@@ -227,10 +230,7 @@ pub async fn auth_middleware(
     session_store.touch(&token);
 
     // Insert auth info into request extensions
-    request.extensions_mut().insert(AuthInfo {
-        session,
-        token,
-    });
+    request.extensions_mut().insert(AuthInfo { session, token });
 
     Ok(next.run(request).await)
 }
@@ -355,12 +355,8 @@ mod tests {
     fn test_session_creation() {
         let store = SessionStore::new();
 
-        let (token, session) = store.create_session(
-            "test@example.com",
-            "TEST-HEDGER",
-            UserRole::Treasury,
-            8,
-        );
+        let (token, session) =
+            store.create_session("test@example.com", "TEST-HEDGER", UserRole::Treasury, 8);
 
         assert!(!token.is_empty());
         assert_eq!(session.user_id, "test@example.com");
@@ -375,12 +371,8 @@ mod tests {
     fn test_session_invalidation() {
         let store = SessionStore::new();
 
-        let (token, _) = store.create_session(
-            "test@example.com",
-            "TEST-HEDGER",
-            UserRole::Treasury,
-            8,
-        );
+        let (token, _) =
+            store.create_session("test@example.com", "TEST-HEDGER", UserRole::Treasury, 8);
 
         assert!(store.validate_token(&token).is_some());
 

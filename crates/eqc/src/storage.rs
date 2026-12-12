@@ -1,8 +1,8 @@
 use anyhow::{anyhow, Result};
 use sled::Db;
 
-use crate::types::*;
 use crate::process::EQCProcess;
+use crate::types::*;
 
 /// Storage for EQC proposals and approved surfaces
 pub struct EQCStorage {
@@ -60,7 +60,10 @@ impl EQCStorage {
         self.proposals_tree.insert(key, value)?;
 
         // Also update the surface index if approved/active
-        if matches!(process.status(), ProposalStatus::Approved | ProposalStatus::Active) {
+        if matches!(
+            process.status(),
+            ProposalStatus::Approved | ProposalStatus::Active
+        ) {
             self.index_surface(process)?;
         }
 
@@ -108,12 +111,12 @@ impl EQCStorage {
 
             if matches!(
                 process.status(),
-                ProposalStatus::Submitted |
-                ProposalStatus::UnderReview |
-                ProposalStatus::Screened |
-                ProposalStatus::InEvaluation |
-                ProposalStatus::PendingVote |
-                ProposalStatus::RevisionRequired
+                ProposalStatus::Submitted
+                    | ProposalStatus::UnderReview
+                    | ProposalStatus::Screened
+                    | ProposalStatus::InEvaluation
+                    | ProposalStatus::PendingVote
+                    | ProposalStatus::RevisionRequired
             ) {
                 processes.push(process);
             }
@@ -138,9 +141,17 @@ impl EQCStorage {
             name: process.proposal.surface_definition.name.clone(),
             category: process.proposal.surface_definition.category,
             status: process.status(),
-            approved_at: process.audit_trail.iter()
+            approved_at: process
+                .audit_trail
+                .iter()
                 .filter_map(|e| {
-                    if matches!(e.event_type, EQCEventType::StatusChanged { to: ProposalStatus::Approved, .. }) {
+                    if matches!(
+                        e.event_type,
+                        EQCEventType::StatusChanged {
+                            to: ProposalStatus::Approved,
+                            ..
+                        }
+                    ) {
                         Some(e.timestamp)
                     } else {
                         None
@@ -187,7 +198,10 @@ impl EQCStorage {
     }
 
     /// Get surfaces by category
-    pub fn get_surfaces_by_category(&self, category: SurfaceCategory) -> Result<Vec<ApprovedSurface>> {
+    pub fn get_surfaces_by_category(
+        &self,
+        category: SurfaceCategory,
+    ) -> Result<Vec<ApprovedSurface>> {
         let mut surfaces = Vec::new();
 
         for result in self.surfaces_tree.iter() {
@@ -306,9 +320,12 @@ impl EQCStorage {
             stats.total_proposals += 1;
 
             match stored.status {
-                ProposalStatus::Submitted | ProposalStatus::UnderReview |
-                ProposalStatus::Screened | ProposalStatus::InEvaluation |
-                ProposalStatus::PendingVote | ProposalStatus::RevisionRequired => {
+                ProposalStatus::Submitted
+                | ProposalStatus::UnderReview
+                | ProposalStatus::Screened
+                | ProposalStatus::InEvaluation
+                | ProposalStatus::PendingVote
+                | ProposalStatus::RevisionRequired => {
                     stats.pending_proposals += 1;
                 }
                 ProposalStatus::Approved | ProposalStatus::Active => {
@@ -418,8 +435,12 @@ mod tests {
             name: "Test Surface".to_string(),
             description: "Test".to_string(),
             category: SurfaceCategory::Regulatory,
-            event_type: EventType::Binary { description: "Yes/No".to_string() },
-            resolution_mechanism: ResolutionMechanism::Manual { adjudicator: "Admin".to_string() },
+            event_type: EventType::Binary {
+                description: "Yes/No".to_string(),
+            },
+            resolution_mechanism: ResolutionMechanism::Manual {
+                adjudicator: "Admin".to_string(),
+            },
             intervals: vec![],
             edge_strikes: vec![],
             expected_resolution: None,
@@ -462,10 +483,14 @@ mod tests {
         process2.proposal.status = ProposalStatus::Approved;
         storage.store_process(&process2).unwrap();
 
-        let submitted = storage.get_processes_by_status(ProposalStatus::Submitted).unwrap();
+        let submitted = storage
+            .get_processes_by_status(ProposalStatus::Submitted)
+            .unwrap();
         assert_eq!(submitted.len(), 1);
 
-        let approved = storage.get_processes_by_status(ProposalStatus::Approved).unwrap();
+        let approved = storage
+            .get_processes_by_status(ProposalStatus::Approved)
+            .unwrap();
         assert_eq!(approved.len(), 1);
     }
 
@@ -523,15 +548,13 @@ mod tests {
 
         let committee = EQCCommittee {
             committee_id: "TEST-COMMITTEE".to_string(),
-            members: vec![
-                CommitteeMember {
-                    member_id: "M1".to_string(),
-                    name: "Member 1".to_string(),
-                    role: CommitteeRole::Chair,
-                    expertise: vec![SurfaceCategory::Regulatory],
-                    active: true,
-                },
-            ],
+            members: vec![CommitteeMember {
+                member_id: "M1".to_string(),
+                name: "Member 1".to_string(),
+                role: CommitteeRole::Chair,
+                expertise: vec![SurfaceCategory::Regulatory],
+                active: true,
+            }],
             quorum_pct: 50.0,
             approval_threshold_pct: 60.0,
             review_period_days: 7,

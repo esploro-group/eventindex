@@ -80,7 +80,10 @@ impl OrderRouter {
     /// Route and submit an order
     pub async fn route_order(&self, mut order: VenueOrder) -> Result<RouteResult> {
         // Run compliance checks
-        let compliance_result = self.compliance.check(&order, &self.routing_rules.read().await.compliance_checks).await?;
+        let compliance_result = self
+            .compliance
+            .check(&order, &self.routing_rules.read().await.compliance_checks)
+            .await?;
         if !compliance_result.passed {
             let rejection_reason = compliance_result.rejection_reason.clone();
             return Ok(RouteResult {
@@ -165,7 +168,11 @@ impl OrderRouter {
 
         // Use default venue
         if let Some(ref default) = rules.default_venue {
-            if adapters.get(default).map(|a| a.is_connected()).unwrap_or(false) {
+            if adapters
+                .get(default)
+                .map(|a| a.is_connected())
+                .unwrap_or(false)
+            {
                 return Ok(VenueSelection {
                     venue_id: default.clone(),
                     reason: "Default venue".to_string(),
@@ -230,7 +237,9 @@ impl OrderRouter {
             .get(&order_id)
             .ok_or_else(|| anyhow!("Order not found: {}", order_id))?;
 
-        let venue_order_id = router_order.order.venue_order_id
+        let venue_order_id = router_order
+            .order
+            .venue_order_id
             .as_ref()
             .ok_or_else(|| anyhow!("No venue order ID for order: {}", order_id))?;
 
@@ -243,13 +252,19 @@ impl OrderRouter {
     }
 
     /// Modify an order
-    pub async fn modify_order(&self, order_id: OrderId, modifications: OrderModification) -> Result<OrderModifyResult> {
+    pub async fn modify_order(
+        &self,
+        order_id: OrderId,
+        modifications: OrderModification,
+    ) -> Result<OrderModifyResult> {
         let orders = self.orders.read().await;
         let router_order = orders
             .get(&order_id)
             .ok_or_else(|| anyhow!("Order not found: {}", order_id))?;
 
-        let venue_order_id = router_order.order.venue_order_id
+        let venue_order_id = router_order
+            .order
+            .venue_order_id
             .as_ref()
             .ok_or_else(|| anyhow!("No venue order ID for order: {}", order_id))?;
 
@@ -258,7 +273,9 @@ impl OrderRouter {
             .get(&router_order.routed_to)
             .ok_or_else(|| anyhow!("Venue adapter not found: {}", router_order.routed_to))?;
 
-        adapter.modify_order(order_id, venue_order_id, modifications).await
+        adapter
+            .modify_order(order_id, venue_order_id, modifications)
+            .await
     }
 
     /// Get order status
@@ -268,7 +285,9 @@ impl OrderRouter {
             .get(&order_id)
             .ok_or_else(|| anyhow!("Order not found: {}", order_id))?;
 
-        let venue_order_id = router_order.order.venue_order_id
+        let venue_order_id = router_order
+            .order
+            .venue_order_id
             .as_ref()
             .ok_or_else(|| anyhow!("No venue order ID for order: {}", order_id))?;
 
@@ -336,7 +355,11 @@ impl ComplianceChecker {
     }
 
     /// Run compliance checks
-    pub async fn check(&self, order: &VenueOrder, checks: &[ComplianceCheck]) -> Result<ComplianceResult> {
+    pub async fn check(
+        &self,
+        order: &VenueOrder,
+        checks: &[ComplianceCheck],
+    ) -> Result<ComplianceResult> {
         let mut passed = true;
         let mut violations = Vec::new();
         let mut rejection_reason = None;
@@ -407,7 +430,10 @@ impl ComplianceChecker {
                         ),
                     };
                 }
-                CheckResult { passed: true, message: "Position within limits".to_string() }
+                CheckResult {
+                    passed: true,
+                    message: "Position within limits".to_string(),
+                }
             }
 
             ComplianceCheckType::OrderSizeLimit { max_size } => {
@@ -420,7 +446,10 @@ impl ComplianceChecker {
                         ),
                     };
                 }
-                CheckResult { passed: true, message: "Order size within limits".to_string() }
+                CheckResult {
+                    passed: true,
+                    message: "Order size within limits".to_string(),
+                }
             }
 
             ComplianceCheckType::NotionalLimit { max_notional } => {
@@ -428,21 +457,25 @@ impl ComplianceChecker {
                 if notional > *max_notional {
                     return CheckResult {
                         passed: false,
-                        message: format!(
-                            "Notional {} exceeds limit {}",
-                            notional, max_notional
-                        ),
+                        message: format!("Notional {} exceeds limit {}", notional, max_notional),
                     };
                 }
-                CheckResult { passed: true, message: "Notional within limits".to_string() }
+                CheckResult {
+                    passed: true,
+                    message: "Notional within limits".to_string(),
+                }
             }
 
-            ComplianceCheckType::RateLimit { max_orders_per_minute } => {
+            ComplianceCheckType::RateLimit {
+                max_orders_per_minute,
+            } => {
                 let mut rates = self.order_rates.write().await;
                 let now = Utc::now();
                 let one_minute_ago = now - chrono::Duration::minutes(1);
 
-                let hedger_rates = rates.entry(order.hedger_id.clone()).or_insert_with(Vec::new);
+                let hedger_rates = rates
+                    .entry(order.hedger_id.clone())
+                    .or_insert_with(Vec::new);
                 hedger_rates.retain(|t| *t > one_minute_ago);
 
                 if hedger_rates.len() >= *max_orders_per_minute as usize {
@@ -457,28 +490,46 @@ impl ComplianceChecker {
                 }
 
                 hedger_rates.push(now);
-                CheckResult { passed: true, message: "Within rate limits".to_string() }
+                CheckResult {
+                    passed: true,
+                    message: "Within rate limits".to_string(),
+                }
             }
 
             ComplianceCheckType::JurisdictionCheck { allowed: _ } => {
                 // Would check hedger's jurisdiction against allowed list
-                CheckResult { passed: true, message: "Jurisdiction allowed".to_string() }
+                CheckResult {
+                    passed: true,
+                    message: "Jurisdiction allowed".to_string(),
+                }
             }
 
             ComplianceCheckType::MNPIAttestation => {
                 // Would verify MNPI attestation
-                CheckResult { passed: true, message: "MNPI attestation verified".to_string() }
+                CheckResult {
+                    passed: true,
+                    message: "MNPI attestation verified".to_string(),
+                }
             }
 
             ComplianceCheckType::CustomPolicy { policy_id } => {
                 // Would execute custom WASM policy
-                CheckResult { passed: true, message: format!("Policy {} passed", policy_id) }
+                CheckResult {
+                    passed: true,
+                    message: format!("Policy {} passed", policy_id),
+                }
             }
         }
     }
 
     /// Update position after trade
-    pub async fn update_position(&self, surface_id: &str, hedger_id: &str, side: OrderSide, quantity: u64) {
+    pub async fn update_position(
+        &self,
+        surface_id: &str,
+        hedger_id: &str,
+        side: OrderSide,
+        quantity: u64,
+    ) {
         let mut positions = self.positions.write().await;
         let key = (surface_id.to_string(), hedger_id.to_string());
         let current = positions.entry(key).or_insert(0);
@@ -617,7 +668,9 @@ mod tests {
 
         let checks = vec![ComplianceCheck {
             name: "Rate Limit".to_string(),
-            check_type: ComplianceCheckType::RateLimit { max_orders_per_minute: 3 },
+            check_type: ComplianceCheckType::RateLimit {
+                max_orders_per_minute: 3,
+            },
             on_failure: ComplianceAction::Reject,
         }];
 
@@ -653,10 +706,14 @@ mod tests {
         assert!(!router.check_route_conditions(&order, &conditions));
 
         // Test HedgerBlacklist
-        let conditions = vec![RouteCondition::HedgerBlacklist(vec!["BLOCKED-HEDGER".to_string()])];
+        let conditions = vec![RouteCondition::HedgerBlacklist(vec![
+            "BLOCKED-HEDGER".to_string()
+        ])];
         assert!(router.check_route_conditions(&order, &conditions));
 
-        let conditions = vec![RouteCondition::HedgerBlacklist(vec!["HEDGER-001".to_string()])];
+        let conditions = vec![RouteCondition::HedgerBlacklist(vec![
+            "HEDGER-001".to_string()
+        ])];
         assert!(!router.check_route_conditions(&order, &conditions));
     }
 }

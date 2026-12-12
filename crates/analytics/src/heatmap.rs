@@ -30,9 +30,9 @@ impl Default for HeatmapConfig {
     fn default() -> Self {
         Self {
             max_delay_days: 90,
-            delay_step: 7, // Weekly steps
+            delay_step: 7,          // Weekly steps
             contract_notional: 1.0, // $1 per contract
-            discount_rate: 0.05, // 5% annual
+            discount_rate: 0.05,    // 5% annual
         }
     }
 }
@@ -137,7 +137,12 @@ impl HeatmapGenerator {
 
         let volatility = Self::calculate_volatility(&historical);
 
-        let mut heatmap = self.generate(surface_id, current_probability, resolution_date, surface_type);
+        let mut heatmap = self.generate(
+            surface_id,
+            current_probability,
+            resolution_date,
+            surface_type,
+        );
 
         // Adjust confidence based on historical volatility
         if let Some(vol) = volatility {
@@ -184,11 +189,7 @@ impl HeatmapGenerator {
         );
 
         // Calculate dollar impact
-        let dollar_impact = self.calculate_dollar_impact(
-            current_probability,
-            delta,
-            delay_days,
-        );
+        let dollar_impact = self.calculate_dollar_impact(current_probability, delta, delay_days);
 
         // Calculate confidence (decreases with longer delays and uncertainty)
         let confidence = self.calculate_confidence(original_days, delay_days, surface_type);
@@ -283,7 +284,8 @@ impl HeatmapGenerator {
         // Time value of money adjustment
         let daily_rate = self.config.discount_rate / 365.0;
         let discount_factor = (-daily_rate * delay_days as f64).exp();
-        let time_value_cost = (1.0 - discount_factor) * current_probability * self.config.contract_notional;
+        let time_value_cost =
+            (1.0 - discount_factor) * current_probability * self.config.contract_notional;
 
         probability_impact - time_value_cost
     }
@@ -330,8 +332,8 @@ impl HeatmapGenerator {
         }
 
         let mean: f64 = returns.iter().sum::<f64>() / returns.len() as f64;
-        let variance: f64 = returns.iter().map(|r| (r - mean).powi(2)).sum::<f64>()
-            / (returns.len() - 1) as f64;
+        let variance: f64 =
+            returns.iter().map(|r| (r - mean).powi(2)).sum::<f64>() / (returns.len() - 1) as f64;
 
         Some(variance.sqrt())
     }
@@ -371,12 +373,16 @@ impl DeltaHeatmap {
 
     /// Get the delay with maximum negative impact
     pub fn worst_case_delay(&self) -> Option<&HeatmapCell> {
-        self.cells.iter().min_by(|a, b| a.delta.partial_cmp(&b.delta).unwrap())
+        self.cells
+            .iter()
+            .min_by(|a, b| a.delta.partial_cmp(&b.delta).unwrap())
     }
 
     /// Get the delay with best impact (least negative or most positive)
     pub fn best_case_delay(&self) -> Option<&HeatmapCell> {
-        self.cells.iter().max_by(|a, b| a.delta.partial_cmp(&b.delta).unwrap())
+        self.cells
+            .iter()
+            .max_by(|a, b| a.delta.partial_cmp(&b.delta).unwrap())
     }
 
     /// Calculate total expected impact weighted by some delay probability distribution
@@ -406,12 +412,8 @@ mod tests {
         let generator = HeatmapGenerator::default();
         let resolution = Utc::now() + Duration::days(60);
 
-        let heatmap = generator.generate(
-            "FDA-DRUG-001",
-            0.65,
-            resolution,
-            SurfaceType::FDAApproval,
-        );
+        let heatmap =
+            generator.generate("FDA-DRUG-001", 0.65, resolution, SurfaceType::FDAApproval);
 
         assert_eq!(heatmap.surface_id, "FDA-DRUG-001");
         assert!(!heatmap.cells.is_empty());
@@ -464,9 +466,24 @@ mod tests {
         let heatmap = generator.generate("TEST", 0.65, resolution, SurfaceType::FDAApproval);
 
         // Confidence should decrease with longer delays
-        let conf_0 = heatmap.cells.iter().find(|c| c.delay_days == 0).unwrap().confidence;
-        let conf_30 = heatmap.cells.iter().find(|c| c.delay_days == 28).unwrap().confidence;
-        let conf_60 = heatmap.cells.iter().find(|c| c.delay_days == 56).unwrap().confidence;
+        let conf_0 = heatmap
+            .cells
+            .iter()
+            .find(|c| c.delay_days == 0)
+            .unwrap()
+            .confidence;
+        let conf_30 = heatmap
+            .cells
+            .iter()
+            .find(|c| c.delay_days == 28)
+            .unwrap()
+            .confidence;
+        let conf_60 = heatmap
+            .cells
+            .iter()
+            .find(|c| c.delay_days == 56)
+            .unwrap()
+            .confidence;
 
         assert!(conf_0 >= conf_30);
         assert!(conf_30 >= conf_60);
@@ -505,8 +522,18 @@ mod tests {
         let resolution = Utc::now() + Duration::days(60);
 
         let surfaces = vec![
-            ("FDA-001".to_string(), 0.65, resolution, SurfaceType::FDAApproval),
-            ("FDA-002".to_string(), 0.45, resolution, SurfaceType::FDAApproval),
+            (
+                "FDA-001".to_string(),
+                0.65,
+                resolution,
+                SurfaceType::FDAApproval,
+            ),
+            (
+                "FDA-002".to_string(),
+                0.45,
+                resolution,
+                SurfaceType::FDAApproval,
+            ),
         ];
 
         let heatmaps = generator.generate_comparative(&surfaces);

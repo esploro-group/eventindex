@@ -97,7 +97,10 @@ impl AnalyticsStore for MemoryStore {
         Ok(filtered)
     }
 
-    async fn get_latest_price(&self, surface_id: &str) -> AnalyticsResult<Option<PriceObservation>> {
+    async fn get_latest_price(
+        &self,
+        surface_id: &str,
+    ) -> AnalyticsResult<Option<PriceObservation>> {
         let prices = self.prices.read().unwrap();
         let latest = prices
             .iter()
@@ -214,7 +217,10 @@ impl AnalyticsStore for MemoryStore {
 
                 let open = prices.first().map(|p| p.mid).unwrap_or(0.0);
                 let close = prices.last().map(|p| p.mid).unwrap_or(0.0);
-                let high = prices.iter().map(|p| p.mid).fold(f64::NEG_INFINITY, f64::max);
+                let high = prices
+                    .iter()
+                    .map(|p| p.mid)
+                    .fold(f64::NEG_INFINITY, f64::max);
                 let low = prices.iter().map(|p| p.mid).fold(f64::INFINITY, f64::min);
                 let volume: u64 = prices.iter().filter_map(|p| p.volume).sum();
                 let trade_count = prices.iter().filter(|p| p.trade_price.is_some()).count() as u64;

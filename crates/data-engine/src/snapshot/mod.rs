@@ -6,8 +6,8 @@
 //! - Snapshot management (list, load, delete, verify)
 //! - Support for deterministic replay from any snapshot point
 
-mod types;
 mod manager;
+mod types;
 
-pub use types::*;
 pub use manager::*;
+pub use types::*;

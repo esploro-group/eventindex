@@ -1,12 +1,12 @@
 use anyhow::Result;
+use chrono::Utc;
 use parquet::arrow::ArrowWriter;
-use parquet::file::properties::WriterProperties;
 use parquet::basic::Compression;
+use parquet::file::properties::WriterProperties;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tracing::info;
-use chrono::Utc;
 
 /// Trade record for Parquet export
 #[derive(Debug, Clone)]
@@ -28,11 +28,11 @@ pub struct OrderRecord {
     pub order_id: String,
     pub surface_id: String,
     pub hedger_id: String,
-    pub side: String,        // "Buy" or "Sell"
-    pub order_type: String,  // "Market", "Limit", "IntervalClaim", "EdgeStrike"
+    pub side: String,       // "Buy" or "Sell"
+    pub order_type: String, // "Market", "Limit", "IntervalClaim", "EdgeStrike"
     pub quantity: i64,
     pub price: Option<i64>,
-    pub status: String,      // "Pending", "PartiallyFilled", "Filled", "Cancelled"
+    pub status: String, // "Pending", "PartiallyFilled", "Filled", "Cancelled"
     pub filled_quantity: i64,
     pub created_at: i64,
     pub updated_at: i64,
@@ -43,7 +43,7 @@ pub struct OrderRecord {
 pub struct PositionRecord {
     pub hedger_id: String,
     pub surface_id: String,
-    pub position_type: String,  // "IntervalClaim", "EdgeStrike"
+    pub position_type: String, // "IntervalClaim", "EdgeStrike"
     pub quantity: i64,
     pub average_price: i64,
     pub unrealized_pnl: i64,
@@ -133,7 +133,8 @@ impl ParquetExporter {
         let quantities: Vec<i64> = trades.iter().map(|t| t.quantity).collect();
         let timestamps: Vec<i64> = trades.iter().map(|t| t.timestamp).collect();
         let buyer_order_ids: Vec<&str> = trades.iter().map(|t| t.buyer_order_id.as_str()).collect();
-        let seller_order_ids: Vec<&str> = trades.iter().map(|t| t.seller_order_id.as_str()).collect();
+        let seller_order_ids: Vec<&str> =
+            trades.iter().map(|t| t.seller_order_id.as_str()).collect();
 
         // Create Arrow arrays
         let trade_id_array = arrow_array::StringArray::from(trade_ids);
@@ -279,11 +280,16 @@ impl ParquetExporter {
     }
 
     /// Export positions to Parquet using Arrow
-    pub fn export_positions(&self, positions: &[PositionRecord], filename: &str) -> Result<PathBuf> {
+    pub fn export_positions(
+        &self,
+        positions: &[PositionRecord],
+        filename: &str,
+    ) -> Result<PathBuf> {
         // Build Arrow arrays
         let hedger_ids: Vec<&str> = positions.iter().map(|p| p.hedger_id.as_str()).collect();
         let surface_ids: Vec<&str> = positions.iter().map(|p| p.surface_id.as_str()).collect();
-        let position_types: Vec<&str> = positions.iter().map(|p| p.position_type.as_str()).collect();
+        let position_types: Vec<&str> =
+            positions.iter().map(|p| p.position_type.as_str()).collect();
         let quantities: Vec<i64> = positions.iter().map(|p| p.quantity).collect();
         let average_prices: Vec<i64> = positions.iter().map(|p| p.average_price).collect();
         let unrealized_pnls: Vec<i64> = positions.iter().map(|p| p.unrealized_pnl).collect();
@@ -367,8 +373,8 @@ impl ParquetExporter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::tempdir;
     use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+    use tempfile::tempdir;
 
     fn create_test_exporter() -> (ParquetExporter, tempfile::TempDir) {
         let temp_dir = tempdir().unwrap();
@@ -424,21 +430,19 @@ mod tests {
     fn test_export_orders() {
         let (exporter, _temp_dir) = create_test_exporter();
 
-        let orders = vec![
-            OrderRecord {
-                order_id: "order-1".to_string(),
-                surface_id: "SURFACE-1".to_string(),
-                hedger_id: "hedger-1".to_string(),
-                side: "Buy".to_string(),
-                order_type: "Limit".to_string(),
-                quantity: 100,
-                price: Some(5000),
-                status: "Filled".to_string(),
-                filled_quantity: 100,
-                created_at: 1700000000,
-                updated_at: 1700000001,
-            },
-        ];
+        let orders = vec![OrderRecord {
+            order_id: "order-1".to_string(),
+            surface_id: "SURFACE-1".to_string(),
+            hedger_id: "hedger-1".to_string(),
+            side: "Buy".to_string(),
+            order_type: "Limit".to_string(),
+            quantity: 100,
+            price: Some(5000),
+            status: "Filled".to_string(),
+            filled_quantity: 100,
+            created_at: 1700000000,
+            updated_at: 1700000001,
+        }];
 
         let path = exporter.export_orders(&orders, "orders.parquet").unwrap();
         assert!(path.exists());
@@ -448,20 +452,20 @@ mod tests {
     fn test_export_positions() {
         let (exporter, _temp_dir) = create_test_exporter();
 
-        let positions = vec![
-            PositionRecord {
-                hedger_id: "hedger-1".to_string(),
-                surface_id: "SURFACE-1".to_string(),
-                position_type: "IntervalClaim".to_string(),
-                quantity: 100,
-                average_price: 5000,
-                unrealized_pnl: 500,
-                realized_pnl: 0,
-                last_updated: 1700000000,
-            },
-        ];
+        let positions = vec![PositionRecord {
+            hedger_id: "hedger-1".to_string(),
+            surface_id: "SURFACE-1".to_string(),
+            position_type: "IntervalClaim".to_string(),
+            quantity: 100,
+            average_price: 5000,
+            unrealized_pnl: 500,
+            realized_pnl: 0,
+            last_updated: 1700000000,
+        }];
 
-        let path = exporter.export_positions(&positions, "positions.parquet").unwrap();
+        let path = exporter
+            .export_positions(&positions, "positions.parquet")
+            .unwrap();
         assert!(path.exists());
     }
 
@@ -485,7 +489,10 @@ mod tests {
             ..Default::default()
         };
         let exporter = ParquetExporter::new(config).unwrap();
-        assert_eq!(exporter.generate_filename("trades", "parquet"), "trades.parquet");
+        assert_eq!(
+            exporter.generate_filename("trades", "parquet"),
+            "trades.parquet"
+        );
 
         // With date partition
         let config = ExportConfig {

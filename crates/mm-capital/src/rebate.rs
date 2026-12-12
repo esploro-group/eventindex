@@ -229,7 +229,11 @@ impl RebateEngine {
     }
 
     /// Calculate end-of-day rebates
-    pub async fn calculate_daily_rebates(&self, mm_id: &str, date: NaiveDate) -> Result<DailyRebateSummary> {
+    pub async fn calculate_daily_rebates(
+        &self,
+        mm_id: &str,
+        date: NaiveDate,
+    ) -> Result<DailyRebateSummary> {
         let schedule = {
             let schedules = self.schedules.read().await;
             schedules.get(mm_id).cloned()
@@ -245,16 +249,12 @@ impl RebateEngine {
         let mut metrics = metrics.unwrap_or_default();
 
         // Calculate volume tier bonus
-        metrics.volume_rebates = self.calculate_volume_tier_bonus(
-            metrics.total_notional,
-            &schedule.volume_tiers,
-        );
+        metrics.volume_rebates =
+            self.calculate_volume_tier_bonus(metrics.total_notional, &schedule.volume_tiers);
 
         // Calculate performance bonuses
-        metrics.performance_bonuses = self.calculate_performance_bonus(
-            &metrics,
-            &schedule.performance_bonuses,
-        );
+        metrics.performance_bonuses =
+            self.calculate_performance_bonus(&metrics, &schedule.performance_bonuses);
 
         // Update stored metrics
         {
@@ -291,7 +291,8 @@ impl RebateEngine {
         for tier in tiers {
             if notional >= tier.min_volume as f64 {
                 let tier_max = tier.max_volume.map(|v| v as f64).unwrap_or(f64::MAX);
-                let applicable = (notional - tier.min_volume as f64).min(tier_max - tier.min_volume as f64);
+                let applicable =
+                    (notional - tier.min_volume as f64).min(tier_max - tier.min_volume as f64);
                 if applicable > 0.0 {
                     bonus += applicable * (tier.rebate_bps / 10_000.0);
                 }
@@ -311,12 +312,8 @@ impl RebateEngine {
 
         for bonus in bonuses {
             let earned = match bonus.metric {
-                PerformanceMetric::QuoteTimeAbove95 => {
-                    metrics.quote_time_pct() >= 95.0
-                }
-                PerformanceMetric::QuoteTimeAbove98 => {
-                    metrics.quote_time_pct() >= 98.0
-                }
+                PerformanceMetric::QuoteTimeAbove95 => metrics.quote_time_pct() >= 95.0,
+                PerformanceMetric::QuoteTimeAbove98 => metrics.quote_time_pct() >= 98.0,
                 PerformanceMetric::SpreadBelow100Bps => {
                     metrics.avg_spread() < 100.0 && metrics.avg_spread() > 0.0
                 }
@@ -327,9 +324,7 @@ impl RebateEngine {
                     // Would need quote data to calculate fill ratio
                     false
                 }
-                PerformanceMetric::FillRatioAbove90 => {
-                    false
-                }
+                PerformanceMetric::FillRatioAbove90 => false,
                 PerformanceMetric::NoViolations => {
                     // Assumed no violations for now
                     true
@@ -401,7 +396,11 @@ impl RebateEngine {
     /// Get pending payouts
     pub async fn get_pending_payouts(&self) -> Vec<RebatePayout> {
         let pending = self.pending_rebates.read().await;
-        pending.iter().filter(|p| p.status == PayoutStatus::Pending).cloned().collect()
+        pending
+            .iter()
+            .filter(|p| p.status == PayoutStatus::Pending)
+            .cloned()
+            .collect()
     }
 
     /// Get daily metrics
@@ -487,7 +486,10 @@ mod tests {
         let engine = RebateEngine::new();
         let schedule = RebateSchedule {
             base_rebate_bps: 20.0,
-            spread_credits: SpreadCreditConfig { enabled: false, ..Default::default() },
+            spread_credits: SpreadCreditConfig {
+                enabled: false,
+                ..Default::default()
+            },
             ..Default::default()
         };
 
@@ -581,9 +583,14 @@ mod tests {
 
         // Update quote time
         let today = Utc::now().date_naive();
-        engine.update_quote_time("MM-001", today, 28800, 30000).await; // 96%
+        engine
+            .update_quote_time("MM-001", today, 28800, 30000)
+            .await; // 96%
 
-        let summary = engine.calculate_daily_rebates("MM-001", today).await.unwrap();
+        let summary = engine
+            .calculate_daily_rebates("MM-001", today)
+            .await
+            .unwrap();
 
         assert!(summary.total_rebates > 0.0);
         assert!(summary.quote_time_pct > 95.0);

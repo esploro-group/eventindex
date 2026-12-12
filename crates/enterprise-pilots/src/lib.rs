@@ -416,13 +416,14 @@ impl PilotManager {
             dashboard,
             feedback_summary: FeedbackSummary {
                 total_feedback: feedback.len(),
-                open_issues: feedback.iter().filter(|f| f.status != FeedbackStatus::Resolved).count(),
-                by_type: feedback
+                open_issues: feedback
                     .iter()
-                    .fold(HashMap::new(), |mut acc, f| {
-                        *acc.entry(format!("{:?}", f.feedback_type)).or_insert(0) += 1;
-                        acc
-                    }),
+                    .filter(|f| f.status != FeedbackStatus::Resolved)
+                    .count(),
+                by_type: feedback.iter().fold(HashMap::new(), |mut acc, f| {
+                    *acc.entry(format!("{:?}", f.feedback_type)).or_insert(0) += 1;
+                    acc
+                }),
             },
             success_score,
             migration_plan: migration,

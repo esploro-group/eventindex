@@ -5,18 +5,25 @@
 //! - Signature verification
 //! - Dispute process operations
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion, BenchmarkId, Throughput};
+use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use oracle::aggregator::{AggregatorConfig, FeedAggregator};
+use oracle::dispute::{DisputeProcess, DisputeWindows};
 use oracle::feeds::{FeedBuilder, FeedSource};
 use oracle::signing::OracleSigner;
-use oracle::dispute::{DisputeProcess, DisputeWindows};
 
-fn create_test_feed(surface_id: &str, i: usize, signer: &OracleSigner) -> oracle::feeds::OracleFeed {
-    FeedBuilder::new(surface_id, FeedSource::Newswire {
-        provider: format!("provider-{}", i),
-        article_id: Some(format!("article-{}", i)),
-        url: None,
-    })
+fn create_test_feed(
+    surface_id: &str,
+    i: usize,
+    signer: &OracleSigner,
+) -> oracle::feeds::OracleFeed {
+    FeedBuilder::new(
+        surface_id,
+        FeedSource::Newswire {
+            provider: format!("provider-{}", i),
+            article_id: Some(format!("article-{}", i)),
+            url: None,
+        },
+    )
     .value(serde_json::json!(i % 2 == 0))
     .confidence(0.8 + (i % 20) as f64 * 0.01)
     .build_with_signer(|data| signer.sign(data))
@@ -40,9 +47,7 @@ fn bench_feed_aggregation(c: &mut Criterion) {
                     aggregator.add_feed(feed);
                 }
 
-                b.iter(|| {
-                    black_box(aggregator.aggregate("SURFACE-1"))
-                });
+                b.iter(|| black_box(aggregator.aggregate("SURFACE-1")));
             },
         );
     }
@@ -58,9 +63,7 @@ fn bench_signature_creation(c: &mut Criterion) {
     let data = b"test data for signing that represents a typical feed payload";
 
     group.bench_function("sign_data", |b| {
-        b.iter(|| {
-            black_box(signer.sign(data))
-        });
+        b.iter(|| black_box(signer.sign(data)));
     });
 
     group.finish();
@@ -76,7 +79,11 @@ fn bench_signature_verification(c: &mut Criterion) {
 
     group.bench_function("verify_signature", |b| {
         b.iter(|| {
-            black_box(oracle::signing::verify_signature(data, &signature, &public_key))
+            black_box(oracle::signing::verify_signature(
+                data,
+                &signature,
+                &public_key,
+            ))
         });
     });
 
@@ -118,10 +125,8 @@ fn bench_automated_resolution(c: &mut Criterion) {
                 aggregator.add_feed(feed);
                 let result = aggregator.aggregate("SURFACE-1");
 
-                let process = DisputeProcess::new(
-                    "SURFACE-1".to_string(),
-                    DisputeWindows::default(),
-                );
+                let process =
+                    DisputeProcess::new("SURFACE-1".to_string(), DisputeWindows::default());
                 (process, result)
             },
             |(mut process, result)| {
@@ -143,14 +148,17 @@ fn bench_feed_builder(c: &mut Criterion) {
     group.bench_function("build_feed", |b| {
         b.iter(|| {
             black_box(
-                FeedBuilder::new("SURFACE-1", FeedSource::Newswire {
-                    provider: "test".to_string(),
-                    article_id: None,
-                    url: None,
-                })
+                FeedBuilder::new(
+                    "SURFACE-1",
+                    FeedSource::Newswire {
+                        provider: "test".to_string(),
+                        article_id: None,
+                        url: None,
+                    },
+                )
                 .value(serde_json::json!(true))
                 .confidence(0.9)
-                .build_with_signer(|data| signer.sign(data))
+                .build_with_signer(|data| signer.sign(data)),
             )
         });
     });
@@ -177,10 +185,9 @@ fn bench_reliability_update(c: &mut Criterion) {
                 }
 
                 b.iter(|| {
-                    black_box(aggregator.update_source_reliability(
-                        "SURFACE-1",
-                        &serde_json::json!(true)
-                    ))
+                    black_box(
+                        aggregator.update_source_reliability("SURFACE-1", &serde_json::json!(true)),
+                    )
                 });
             },
         );

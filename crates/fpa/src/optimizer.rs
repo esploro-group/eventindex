@@ -126,10 +126,14 @@ impl HedgeOptimizer {
         }
 
         // Calculate total exposure
-        let total_exposure: f64 = hedgeable_risks.iter().map(|r| r.impact * r.probability).sum();
+        let total_exposure: f64 = hedgeable_risks
+            .iter()
+            .map(|r| r.impact * r.probability)
+            .sum();
 
         // Initialize with proportional hedge
-        let mut best_strategy = self.create_initial_strategy(scenario, &hedgeable_risks, total_exposure);
+        let mut best_strategy =
+            self.create_initial_strategy(scenario, &hedgeable_risks, total_exposure);
         let mut best_analysis = self.evaluate_strategy(scenario, &best_strategy);
         let mut best_objective = self.calculate_objective(&best_analysis);
 
@@ -217,7 +221,11 @@ impl HedgeOptimizer {
 
         // Calculate improvement
         let objective_improvement = initial_objective - best_objective;
-        let total_cost: f64 = best_strategy.positions.iter().map(|p| p.estimated_cost).sum();
+        let total_cost: f64 = best_strategy
+            .positions
+            .iter()
+            .map(|p| p.estimated_cost)
+            .sum();
         let cost_efficiency = if total_cost > 0.0 {
             objective_improvement / total_cost
         } else {
@@ -249,9 +257,10 @@ impl HedgeOptimizer {
         hedgeable_risks: &[&RiskFactor],
         total_exposure: f64,
     ) -> HedgingStrategy {
-        let max_budget = self.constraints.max_total_cost.min(
-            total_exposure * self.constraints.max_cost_pct,
-        );
+        let max_budget = self
+            .constraints
+            .max_total_cost
+            .min(total_exposure * self.constraints.max_cost_pct);
 
         // Allocate budget proportionally to risk impact
         let positions: Vec<HedgePosition> = hedgeable_risks
@@ -266,7 +275,10 @@ impl HedgeOptimizer {
                 let target_size = (allocated_budget / cost_per_unit.max(0.01)) as i64;
 
                 HedgePosition {
-                    surface_id: risk.surface_id.clone().unwrap_or_else(|| format!("HEDGE-{}", risk.id)),
+                    surface_id: risk
+                        .surface_id
+                        .clone()
+                        .unwrap_or_else(|| format!("HEDGE-{}", risk.id)),
                     target_size: target_size.min(self.constraints.max_position_per_surface),
                     hedged_risk_factor_id: risk.id,
                     effectiveness,

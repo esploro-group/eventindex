@@ -259,7 +259,9 @@ impl VenueGatewayModule {
                     summary.venues_reconciled += 1;
                     summary.total_positions += result.matched.len();
                     if !result.discrepancies.is_empty() {
-                        summary.discrepancies.insert(venue_id.clone(), result.discrepancies);
+                        summary
+                            .discrepancies
+                            .insert(venue_id.clone(), result.discrepancies);
                     }
                 }
                 Err(e) => {
@@ -298,10 +300,7 @@ mod tests {
         let config = VenueGatewayConfig::default();
         let module = VenueGatewayModule::new(config);
 
-        assert!(matches!(
-            module.status().await,
-            ModuleStatus::Initializing
-        ));
+        assert!(matches!(module.status().await, ModuleStatus::Initializing));
     }
 
     #[tokio::test]

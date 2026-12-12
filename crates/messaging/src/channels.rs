@@ -1,13 +1,16 @@
 #![allow(dead_code)]
 
 use crate::types::*;
-use anyhow::{Result, anyhow};
-use nng::{Socket, Protocol, Message as NngMessage, options::{Options, RecvTimeout, SendTimeout}};
+use anyhow::{anyhow, Result};
+use nng::{
+    options::{Options, RecvTimeout, SendTimeout},
+    Message as NngMessage, Protocol, Socket,
+};
 use serde::{de::DeserializeOwned, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::RwLock;
-use tracing::{info, debug};
+use tracing::{debug, info};
 
 /// Default timeout for request/response operations
 const DEFAULT_TIMEOUT_MS: u64 = 5000;
@@ -73,11 +76,14 @@ impl ReqClient {
 
         // Send the request
         let msg = NngMessage::from(&bytes[..]);
-        self.socket.send(msg)
+        self.socket
+            .send(msg)
             .map_err(|(_, e)| anyhow!("Failed to send request: {}", e))?;
 
         // Receive the response
-        let response = self.socket.recv()
+        let response = self
+            .socket
+            .recv()
             .map_err(|e| anyhow!("Failed to receive response: {}", e))?;
 
         // Deserialize the response
@@ -129,7 +135,9 @@ impl RepServer {
 
     /// Receive a request (blocking)
     pub fn recv<T: DeserializeOwned>(&self) -> Result<T> {
-        let msg = self.socket.recv()
+        let msg = self
+            .socket
+            .recv()
             .map_err(|e| anyhow!("Failed to receive request: {}", e))?;
 
         let request: T = bincode::deserialize(msg.as_slice())
@@ -144,7 +152,8 @@ impl RepServer {
             .map_err(|e| anyhow!("Failed to serialize response: {}", e))?;
 
         let msg = NngMessage::from(&bytes[..]);
-        self.socket.send(msg)
+        self.socket
+            .send(msg)
             .map_err(|(_, e)| anyhow!("Failed to send response: {}", e))?;
 
         Ok(())
@@ -205,7 +214,8 @@ impl Publisher {
         data.extend_from_slice(&payload);
 
         let msg = NngMessage::from(&data[..]);
-        self.socket.send(msg)
+        self.socket
+            .send(msg)
             .map_err(|(_, e)| anyhow!("Failed to publish: {}", e))?;
 
         debug!(topic = %topic, "Message published");
@@ -257,7 +267,8 @@ impl Subscriber {
     pub fn subscribe(&mut self, topic: &str) -> Result<()> {
         use nng::options::protocol::pubsub::Subscribe;
 
-        self.socket.set_opt::<Subscribe>(topic.as_bytes().to_vec())?;
+        self.socket
+            .set_opt::<Subscribe>(topic.as_bytes().to_vec())?;
         self.topics.push(topic.to_string());
 
         debug!(topic = %topic, "Subscribed to topic");
@@ -268,7 +279,8 @@ impl Subscriber {
     pub fn unsubscribe(&mut self, topic: &str) -> Result<()> {
         use nng::options::protocol::pubsub::Unsubscribe;
 
-        self.socket.set_opt::<Unsubscribe>(topic.as_bytes().to_vec())?;
+        self.socket
+            .set_opt::<Unsubscribe>(topic.as_bytes().to_vec())?;
         self.topics.retain(|t| t != topic);
 
         debug!(topic = %topic, "Unsubscribed from topic");
@@ -277,13 +289,17 @@ impl Subscriber {
 
     /// Receive a message (blocking)
     pub fn recv<T: DeserializeOwned>(&self) -> Result<(String, T)> {
-        let msg = self.socket.recv()
+        let msg = self
+            .socket
+            .recv()
             .map_err(|e| anyhow!("Failed to receive: {}", e))?;
 
         let data = msg.as_slice();
 
         // Find the null separator between topic and payload
-        let sep_pos = data.iter().position(|&b| b == 0)
+        let sep_pos = data
+            .iter()
+            .position(|&b| b == 0)
             .ok_or_else(|| anyhow!("Invalid message format: no topic separator"))?;
 
         let topic = String::from_utf8_lossy(&data[..sep_pos]).to_string();
@@ -298,7 +314,9 @@ impl Subscriber {
         match self.socket.try_recv() {
             Ok(msg) => {
                 let data = msg.as_slice();
-                let sep_pos = data.iter().position(|&b| b == 0)
+                let sep_pos = data
+                    .iter()
+                    .position(|&b| b == 0)
                     .ok_or_else(|| anyhow!("Invalid message format"))?;
 
                 let topic = String::from_utf8_lossy(&data[..sep_pos]).to_string();
@@ -468,7 +486,8 @@ mod tests {
     #[test]
     fn test_pub_sub() {
         let pub_thread = thread::spawn(|| {
-            let publisher = Publisher::new("tcp://127.0.0.1:15556", ChannelConfig::default()).unwrap();
+            let publisher =
+                Publisher::new("tcp://127.0.0.1:15556", ChannelConfig::default()).unwrap();
 
             // Give subscriber time to connect
             thread::sleep(Duration::from_millis(200));
@@ -483,13 +502,16 @@ mod tests {
                 timestamp: chrono::Utc::now(),
             });
 
-            publisher.publish_market_data("market.trades.TEST", &msg).unwrap();
+            publisher
+                .publish_market_data("market.trades.TEST", &msg)
+                .unwrap();
         });
 
         // Give publisher time to bind
         thread::sleep(Duration::from_millis(100));
 
-        let mut subscriber = Subscriber::new("tcp://127.0.0.1:15556", ChannelConfig::default()).unwrap();
+        let mut subscriber =
+            Subscriber::new("tcp://127.0.0.1:15556", ChannelConfig::default()).unwrap();
         subscriber.subscribe("market.trades").unwrap();
 
         // Wait for message

@@ -74,10 +74,13 @@ impl NOAAClient {
     /// Store data in cache
     fn set_cached(&self, location: &str, data: Value) {
         let mut cache = self.cache.write().unwrap();
-        cache.insert(location.to_string(), CachedData {
-            data,
-            fetched_at: Utc::now(),
-        });
+        cache.insert(
+            location.to_string(),
+            CachedData {
+                data,
+                fetched_at: Utc::now(),
+            },
+        );
     }
 }
 
@@ -214,10 +217,13 @@ impl ISOClient {
     /// Set cached data
     fn set_cached(&self, key: &str, data: Value) {
         let mut cache = self.cache.write().unwrap();
-        cache.insert(key.to_string(), CachedData {
-            data,
-            fetched_at: Utc::now(),
-        });
+        cache.insert(
+            key.to_string(),
+            CachedData {
+                data,
+                fetched_at: Utc::now(),
+            },
+        );
     }
 }
 
@@ -338,10 +344,13 @@ impl PortAuthorityClient {
     /// Set cached data
     fn set_cached(&self, key: &str, data: Value) {
         let mut cache = self.cache.write().unwrap();
-        cache.insert(key.to_string(), CachedData {
-            data,
-            fetched_at: Utc::now(),
-        });
+        cache.insert(
+            key.to_string(),
+            CachedData {
+                data,
+                fetched_at: Utc::now(),
+            },
+        );
     }
 }
 
@@ -439,10 +448,13 @@ impl EventIndexClient {
     /// Set cached data
     fn set_cached(&self, key: &str, data: Value) {
         let mut cache = self.cache.write().unwrap();
-        cache.insert(key.to_string(), CachedData {
-            data,
-            fetched_at: Utc::now(),
-        });
+        cache.insert(
+            key.to_string(),
+            CachedData {
+                data,
+                fetched_at: Utc::now(),
+            },
+        );
     }
 }
 
@@ -537,10 +549,13 @@ impl CustomAPIClient {
     /// Set cached data
     fn set_cached(&self, key: &str, data: Value) {
         let mut cache = self.cache.write().unwrap();
-        cache.insert(key.to_string(), CachedData {
-            data,
-            fetched_at: Utc::now(),
-        });
+        cache.insert(
+            key.to_string(),
+            CachedData {
+                data,
+                fetched_at: Utc::now(),
+            },
+        );
     }
 }
 
@@ -652,8 +667,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_noaa_client_caching() {
-        let client = NOAAClient::new("https://api.weather.gov")
-            .with_cache_ttl(300);
+        let client = NOAAClient::new("https://api.weather.gov").with_cache_ttl(300);
 
         // First fetch
         let data1 = client.fetch_current("Florida").await.unwrap();

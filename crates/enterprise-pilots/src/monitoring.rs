@@ -238,7 +238,8 @@ impl PilotMonitor {
     pub async fn update_component_health(&self, pilot_id: &str, component: ComponentHealth) {
         let mut health = self.health.write().await;
         if let Some(h) = health.get_mut(pilot_id) {
-            h.components.insert(component.name.clone(), component.clone());
+            h.components
+                .insert(component.name.clone(), component.clone());
             h.last_check = Utc::now();
 
             // Recalculate overall health
@@ -249,7 +250,9 @@ impl PilotMonitor {
                 h.issues.push(HealthIssue {
                     component: component.name,
                     severity: IssueSeverity::Error,
-                    message: component.message.unwrap_or_else(|| "Component unhealthy".to_string()),
+                    message: component
+                        .message
+                        .unwrap_or_else(|| "Component unhealthy".to_string()),
                     detected_at: Utc::now(),
                 });
             }

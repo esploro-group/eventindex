@@ -1,12 +1,12 @@
 pub mod events;
 pub mod ledger;
 
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
-use tracing::info;
-use std::sync::Arc;
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use std::path::PathBuf;
+use std::sync::Arc;
+use tracing::info;
 
 pub use events::*;
 pub use ledger::*;

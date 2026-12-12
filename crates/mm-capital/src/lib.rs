@@ -253,7 +253,10 @@ impl MMCapitalProgram {
             timestamp: fill.timestamp,
         };
 
-        let position_check = self.inventory_manager.update_position(position_update).await?;
+        let position_check = self
+            .inventory_manager
+            .update_position(position_update)
+            .await?;
 
         // Process rebate
         let rebate = self.rebate_engine.process_fill(fill.clone()).await?;
@@ -297,7 +300,10 @@ impl MMCapitalProgram {
             .await
             .ok_or_else(|| anyhow::anyhow!("Market maker not found: {}", mm_id))?;
 
-        let rebate_summary = self.rebate_engine.calculate_daily_rebates(mm_id, date).await?;
+        let rebate_summary = self
+            .rebate_engine
+            .calculate_daily_rebates(mm_id, date)
+            .await?;
         let exposure = self.inventory_manager.calculate_total_exposure(mm_id).await;
 
         Ok(MMDailyPerformance {
@@ -321,7 +327,10 @@ impl MMCapitalProgram {
         let mms = self.market_makers.read().await;
 
         let total_mms = mms.len();
-        let active_mms = mms.values().filter(|m| m.status == MMStatus::Active).count();
+        let active_mms = mms
+            .values()
+            .filter(|m| m.status == MMStatus::Active)
+            .count();
         let tier_counts = mms.values().fold(HashMap::new(), |mut acc, m| {
             *acc.entry(m.tier).or_insert(0) += 1;
             acc

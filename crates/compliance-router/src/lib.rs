@@ -1,14 +1,14 @@
-pub mod policy;
 pub mod checker;
+pub mod policy;
 
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
-use tracing::info;
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use std::sync::RwLock;
+use tracing::info;
 
-pub use policy::*;
 pub use checker::*;
+pub use policy::*;
 
 /// Compliance Router module for the EventIndex platform
 ///

@@ -1,15 +1,15 @@
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use tracing::info;
 
-pub mod types;
 pub mod process;
 pub mod storage;
+pub mod types;
 
-pub use types::*;
 pub use process::*;
 pub use storage::*;
+pub use types::*;
 
 /// Configuration for the EQC module
 #[derive(Debug, Clone)]
@@ -63,7 +63,9 @@ impl EQCModule {
 
     /// Submit a new surface proposal
     pub fn submit_proposal(&self, proposal: SurfaceProposal) -> Result<EQCProcess> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
 
         let committee = storage.get_default_committee()?;
@@ -82,70 +84,93 @@ impl EQCModule {
 
     /// Get a process by proposal ID
     pub fn get_process(&self, proposal_id: &str) -> Result<Option<EQCProcess>> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.get_process(proposal_id)
     }
 
     /// Update a process
     pub fn update_process(&self, process: &EQCProcess) -> Result<()> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.store_process(process)
     }
 
     /// Get all pending proposals
     pub fn get_pending_proposals(&self) -> Result<Vec<EQCProcess>> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.get_pending_processes()
     }
 
     /// Check if a surface is approved and active
     pub fn is_surface_approved(&self, surface_id: &str) -> Result<bool> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.is_surface_active(surface_id)
     }
 
     /// Get all active surfaces
     pub fn get_active_surfaces(&self) -> Result<Vec<ApprovedSurface>> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.get_active_surfaces()
     }
 
     /// Get surfaces by category
-    pub fn get_surfaces_by_category(&self, category: SurfaceCategory) -> Result<Vec<ApprovedSurface>> {
-        let storage = self.storage.as_ref()
+    pub fn get_surfaces_by_category(
+        &self,
+        category: SurfaceCategory,
+    ) -> Result<Vec<ApprovedSurface>> {
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.get_surfaces_by_category(category)
     }
 
     /// Get an approved surface by ID
     pub fn get_surface(&self, surface_id: &str) -> Result<Option<ApprovedSurface>> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.get_surface(surface_id)
     }
 
     /// Get the default committee
     pub fn get_committee(&self) -> Result<EQCCommittee> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.get_default_committee()
     }
 
     /// Update the committee configuration
     pub fn update_committee(&self, committee: &EQCCommittee) -> Result<()> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.store_committee(committee)
     }
 
     /// Get storage statistics
     pub fn get_stats(&self) -> Result<EQCStorageStats> {
-        let storage = self.storage.as_ref()
+        let storage = self
+            .storage
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("EQC module not started"))?;
         storage.get_stats()
     }
@@ -173,7 +198,10 @@ impl Module for EQCModule {
         let storage = EQCStorage::new(&self.config.storage_path)?;
 
         // Store default committee if not exists
-        if storage.get_committee(&self.config.default_committee.committee_id)?.is_none() {
+        if storage
+            .get_committee(&self.config.default_committee.committee_id)?
+            .is_none()
+        {
             storage.store_committee(&self.config.default_committee)?;
         }
 
@@ -206,17 +234,13 @@ impl Module for EQCModule {
         }
 
         match self.get_stats() {
-            Ok(stats) => {
-                Ok(HealthStatus {
-                    is_healthy: true,
-                    message: format!(
-                        "EQC running: {} total proposals, {} pending, {} active surfaces",
-                        stats.total_proposals,
-                        stats.pending_proposals,
-                        stats.active_surfaces
-                    ),
-                })
-            }
+            Ok(stats) => Ok(HealthStatus {
+                is_healthy: true,
+                message: format!(
+                    "EQC running: {} total proposals, {} pending, {} active surfaces",
+                    stats.total_proposals, stats.pending_proposals, stats.active_surfaces
+                ),
+            }),
             Err(e) => Ok(HealthStatus {
                 is_healthy: false,
                 message: format!("Storage error: {}", e),
@@ -381,41 +405,51 @@ mod tests {
         ];
 
         for stage in stages {
-            process.complete_stage(
-                stage,
-                StageOutcome::Passed,
-                vec![format!("{:?} passed", stage)],
-                "CHAIR",
-            ).unwrap();
+            process
+                .complete_stage(
+                    stage,
+                    StageOutcome::Passed,
+                    vec![format!("{:?} passed", stage)],
+                    "CHAIR",
+                )
+                .unwrap();
         }
 
         // Should be at voting stage
         assert_eq!(process.status(), ProposalStatus::PendingVote);
 
         // Cast votes
-        process.cast_vote(CommitteeVote {
-            member_id: "CHAIR".to_string(),
-            vote: VoteDecision::Approve,
-            rationale: Some("Well-structured proposal with clear resolution mechanism".to_string()),
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "CHAIR".to_string(),
+                vote: VoteDecision::Approve,
+                rationale: Some(
+                    "Well-structured proposal with clear resolution mechanism".to_string(),
+                ),
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
-        process.cast_vote(CommitteeVote {
-            member_id: "LEGAL".to_string(),
-            vote: VoteDecision::Approve,
-            rationale: Some("No legal concerns, FDA decisions are public".to_string()),
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "LEGAL".to_string(),
+                vote: VoteDecision::Approve,
+                rationale: Some("No legal concerns, FDA decisions are public".to_string()),
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
-        process.cast_vote(CommitteeVote {
-            member_id: "RISK".to_string(),
-            vote: VoteDecision::Approve,
-            rationale: Some("Manipulation risk acceptable".to_string()),
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "RISK".to_string(),
+                vote: VoteDecision::Approve,
+                rationale: Some("Manipulation risk acceptable".to_string()),
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
         // Should be approved
         assert_eq!(process.status(), ProposalStatus::Approved);
@@ -437,13 +471,11 @@ mod tests {
                 grace_period_hours: 2,
             },
             dispute_window: DisputeWindowConfig::default(),
-            edge_cases: vec![
-                EdgeCaseRule {
-                    scenario: "FDA requests additional data (Refuse to File)".to_string(),
-                    handling: "Surface remains open until final decision".to_string(),
-                    precedent: None,
-                },
-            ],
+            edge_cases: vec![EdgeCaseRule {
+                scenario: "FDA requests additional data (Refuse to File)".to_string(),
+                handling: "Surface remains open until final decision".to_string(),
+                precedent: None,
+            }],
         };
         process.set_resolution_standard(standard).unwrap();
 
@@ -460,7 +492,9 @@ mod tests {
         assert_eq!(surfaces[0].surface_id, "FDA-APPROVAL-DRUGX-2025");
 
         // Verify surface is approved
-        assert!(module.is_surface_approved("FDA-APPROVAL-DRUGX-2025").unwrap());
+        assert!(module
+            .is_surface_approved("FDA-APPROVAL-DRUGX-2025")
+            .unwrap());
     }
 
     #[test]
@@ -474,10 +508,14 @@ mod tests {
         module.update_process(&process).unwrap();
 
         // Query by category
-        let regulatory = module.get_surfaces_by_category(SurfaceCategory::Regulatory).unwrap();
+        let regulatory = module
+            .get_surfaces_by_category(SurfaceCategory::Regulatory)
+            .unwrap();
         assert_eq!(regulatory.len(), 1);
 
-        let macro_surfaces = module.get_surfaces_by_category(SurfaceCategory::Macro).unwrap();
+        let macro_surfaces = module
+            .get_surfaces_by_category(SurfaceCategory::Macro)
+            .unwrap();
         assert_eq!(macro_surfaces.len(), 0);
     }
 
@@ -504,7 +542,7 @@ mod tests {
                 },
             ],
             quorum_pct: 50.0,
-            approval_threshold_pct: 100.0,  // Require unanimous
+            approval_threshold_pct: 100.0, // Require unanimous
             review_period_days: 7,
         };
         module.update_committee(&committee).unwrap();
@@ -526,27 +564,33 @@ mod tests {
         ];
 
         for stage in stages {
-            process.complete_stage(stage, StageOutcome::Passed, vec![], "M1").unwrap();
+            process
+                .complete_stage(stage, StageOutcome::Passed, vec![], "M1")
+                .unwrap();
         }
 
         assert_eq!(process.status(), ProposalStatus::PendingVote);
 
         // One approve, one reject
-        process.cast_vote(CommitteeVote {
-            member_id: "M1".to_string(),
-            vote: VoteDecision::Approve,
-            rationale: None,
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "M1".to_string(),
+                vote: VoteDecision::Approve,
+                rationale: None,
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
-        process.cast_vote(CommitteeVote {
-            member_id: "M2".to_string(),
-            vote: VoteDecision::Reject,
-            rationale: Some("Insufficient data sources".to_string()),
-            conditions: vec![],
-            voted_at: Utc::now(),
-        }).unwrap();
+        process
+            .cast_vote(CommitteeVote {
+                member_id: "M2".to_string(),
+                vote: VoteDecision::Reject,
+                rationale: Some("Insufficient data sources".to_string()),
+                conditions: vec![],
+                voted_at: Utc::now(),
+            })
+            .unwrap();
 
         // Should be rejected (1/2 = 50% < 100%)
         assert_eq!(process.status(), ProposalStatus::Rejected);

@@ -1,10 +1,10 @@
 use crate::types::*;
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
+use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use chrono::{DateTime, Utc};
-use tracing::{info, debug, warn};
+use tracing::{debug, info, warn};
 
 /// Registered module information
 #[derive(Debug, Clone)]
@@ -39,7 +39,10 @@ impl ModuleRegistry {
     }
 
     /// Register a new module
-    pub async fn register(&self, request: ModuleRegistrationRequest) -> Result<ModuleRegistrationResponse> {
+    pub async fn register(
+        &self,
+        request: ModuleRegistrationRequest,
+    ) -> Result<ModuleRegistrationResponse> {
         let mut modules = self.modules.write().await;
 
         // Check if module already exists
@@ -325,19 +328,25 @@ mod tests {
         let registry = ModuleRegistry::new();
 
         // Register multiple modules
-        registry.register(ModuleRegistrationRequest {
-            module_name: "market-1".to_string(),
-            module_type: ModuleType::MarketEngine,
-            address: "tcp://127.0.0.1:5555".to_string(),
-            capabilities: vec![],
-        }).await.unwrap();
+        registry
+            .register(ModuleRegistrationRequest {
+                module_name: "market-1".to_string(),
+                module_type: ModuleType::MarketEngine,
+                address: "tcp://127.0.0.1:5555".to_string(),
+                capabilities: vec![],
+            })
+            .await
+            .unwrap();
 
-        registry.register(ModuleRegistrationRequest {
-            module_name: "compliance-1".to_string(),
-            module_type: ModuleType::ComplianceRouter,
-            address: "tcp://127.0.0.1:5556".to_string(),
-            capabilities: vec![],
-        }).await.unwrap();
+        registry
+            .register(ModuleRegistrationRequest {
+                module_name: "compliance-1".to_string(),
+                module_type: ModuleType::ComplianceRouter,
+                address: "tcp://127.0.0.1:5556".to_string(),
+                capabilities: vec![],
+            })
+            .await
+            .unwrap();
 
         // Find by type
         let market = registry.get_by_type(ModuleType::MarketEngine).await;
@@ -352,12 +361,15 @@ mod tests {
     async fn test_find_by_capability() {
         let registry = ModuleRegistry::new();
 
-        registry.register(ModuleRegistrationRequest {
-            module_name: "market-engine".to_string(),
-            module_type: ModuleType::MarketEngine,
-            address: "tcp://127.0.0.1:5555".to_string(),
-            capabilities: vec!["matching".to_string(), "orderbook".to_string()],
-        }).await.unwrap();
+        registry
+            .register(ModuleRegistrationRequest {
+                module_name: "market-engine".to_string(),
+                module_type: ModuleType::MarketEngine,
+                address: "tcp://127.0.0.1:5555".to_string(),
+                capabilities: vec!["matching".to_string(), "orderbook".to_string()],
+            })
+            .await
+            .unwrap();
 
         let modules = registry.find_by_capability("matching").await;
         assert_eq!(modules.len(), 1);
@@ -371,12 +383,15 @@ mod tests {
     async fn test_heartbeat_and_health() {
         let registry = ModuleRegistry::new();
 
-        registry.register(ModuleRegistrationRequest {
-            module_name: "test-module".to_string(),
-            module_type: ModuleType::MarketEngine,
-            address: "tcp://127.0.0.1:5555".to_string(),
-            capabilities: vec![],
-        }).await.unwrap();
+        registry
+            .register(ModuleRegistrationRequest {
+                module_name: "test-module".to_string(),
+                module_type: ModuleType::MarketEngine,
+                address: "tcp://127.0.0.1:5555".to_string(),
+                capabilities: vec![],
+            })
+            .await
+            .unwrap();
 
         // Initial state should be healthy
         let module = registry.get("test-module").await.unwrap();
@@ -397,12 +412,15 @@ mod tests {
     async fn test_service_locator() {
         let registry = Arc::new(ModuleRegistry::new());
 
-        registry.register(ModuleRegistrationRequest {
-            module_name: "market-engine".to_string(),
-            module_type: ModuleType::MarketEngine,
-            address: "tcp://127.0.0.1:5555".to_string(),
-            capabilities: vec!["matching".to_string()],
-        }).await.unwrap();
+        registry
+            .register(ModuleRegistrationRequest {
+                module_name: "market-engine".to_string(),
+                module_type: ModuleType::MarketEngine,
+                address: "tcp://127.0.0.1:5555".to_string(),
+                capabilities: vec!["matching".to_string()],
+            })
+            .await
+            .unwrap();
 
         let locator = ServiceLocator::new(registry);
 
@@ -423,19 +441,25 @@ mod tests {
     async fn test_registry_stats() {
         let registry = ModuleRegistry::new();
 
-        registry.register(ModuleRegistrationRequest {
-            module_name: "module-1".to_string(),
-            module_type: ModuleType::MarketEngine,
-            address: "tcp://127.0.0.1:5555".to_string(),
-            capabilities: vec![],
-        }).await.unwrap();
+        registry
+            .register(ModuleRegistrationRequest {
+                module_name: "module-1".to_string(),
+                module_type: ModuleType::MarketEngine,
+                address: "tcp://127.0.0.1:5555".to_string(),
+                capabilities: vec![],
+            })
+            .await
+            .unwrap();
 
-        registry.register(ModuleRegistrationRequest {
-            module_name: "module-2".to_string(),
-            module_type: ModuleType::ComplianceRouter,
-            address: "tcp://127.0.0.1:5556".to_string(),
-            capabilities: vec![],
-        }).await.unwrap();
+        registry
+            .register(ModuleRegistrationRequest {
+                module_name: "module-2".to_string(),
+                module_type: ModuleType::ComplianceRouter,
+                address: "tcp://127.0.0.1:5556".to_string(),
+                capabilities: vec![],
+            })
+            .await
+            .unwrap();
 
         // Mark one unhealthy
         registry.update_health("module-2", false).await.unwrap();

@@ -316,10 +316,7 @@ pub enum AnalyticsEvent {
     /// Heatmap update
     Heatmap(DeltaHeatmap),
     /// OHLCV bar closed
-    BarClosed {
-        surface_id: String,
-        bar: OHLCVBar,
-    },
+    BarClosed { surface_id: String, bar: OHLCVBar },
     /// Correlation alert
     CorrelationAlert {
         surface_a: String,

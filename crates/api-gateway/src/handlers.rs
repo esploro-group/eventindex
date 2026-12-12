@@ -13,9 +13,9 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::portfolio::PortfolioService;
@@ -116,15 +116,15 @@ pub async fn get_portfolio(
     State(state): State<Arc<AppState>>,
     Path(hedger_id): Path<String>,
 ) -> Result<Json<ApiResponse<PortfolioView>>, ApiError> {
-    state.portfolio_service.get_portfolio_view(&hedger_id)
+    state
+        .portfolio_service
+        .get_portfolio_view(&hedger_id)
         .map(|portfolio| Json(ApiResponse::success(portfolio)))
         .ok_or_else(|| ApiError::not_found("Portfolio"))
 }
 
 /// List all hedgers (for admin)
-pub async fn list_hedgers(
-    State(state): State<Arc<AppState>>,
-) -> Json<ApiResponse<Vec<String>>> {
+pub async fn list_hedgers(State(state): State<Arc<AppState>>) -> Json<ApiResponse<Vec<String>>> {
     let hedgers = state.portfolio_service.list_hedgers();
     Json(ApiResponse::success(hedgers))
 }
@@ -134,7 +134,9 @@ pub async fn get_crr_metrics(
     State(state): State<Arc<AppState>>,
     Path(hedger_id): Path<String>,
 ) -> Result<Json<ApiResponse<CRRDashboard>>, ApiError> {
-    state.portfolio_service.get_portfolio_view(&hedger_id)
+    state
+        .portfolio_service
+        .get_portfolio_view(&hedger_id)
         .map(|portfolio| Json(ApiResponse::success(portfolio.crr_metrics)))
         .ok_or_else(|| ApiError::not_found("Portfolio"))
 }
@@ -144,7 +146,9 @@ pub async fn get_positions(
     State(state): State<Arc<AppState>>,
     Path(hedger_id): Path<String>,
 ) -> Result<Json<ApiResponse<Vec<SurfacePosition>>>, ApiError> {
-    state.portfolio_service.get_portfolio_view(&hedger_id)
+    state
+        .portfolio_service
+        .get_portfolio_view(&hedger_id)
         .map(|portfolio| Json(ApiResponse::success(portfolio.surfaces)))
         .ok_or_else(|| ApiError::not_found("Portfolio"))
 }
@@ -154,7 +158,9 @@ pub async fn get_exposures(
     State(state): State<Arc<AppState>>,
     Path(hedger_id): Path<String>,
 ) -> Result<Json<ApiResponse<Vec<UnhedgedExposure>>>, ApiError> {
-    state.portfolio_service.get_portfolio_view(&hedger_id)
+    state
+        .portfolio_service
+        .get_portfolio_view(&hedger_id)
         .map(|portfolio| Json(ApiResponse::success(portfolio.unhedged_exposures)))
         .ok_or_else(|| ApiError::not_found("Portfolio"))
 }
@@ -164,7 +170,9 @@ pub async fn get_routing_controls(
     State(state): State<Arc<AppState>>,
     Path(hedger_id): Path<String>,
 ) -> Result<Json<ApiResponse<RoutingControls>>, ApiError> {
-    state.portfolio_service.get_portfolio_view(&hedger_id)
+    state
+        .portfolio_service
+        .get_portfolio_view(&hedger_id)
         .map(|portfolio| Json(ApiResponse::success(portfolio.routing_controls)))
         .ok_or_else(|| ApiError::not_found("Portfolio"))
 }
@@ -176,7 +184,8 @@ pub async fn list_surfaces(
     State(state): State<Arc<AppState>>,
 ) -> Json<ApiResponse<Vec<SurfaceListItem>>> {
     let surfaces = state.portfolio_service.list_surfaces();
-    let items: Vec<SurfaceListItem> = surfaces.into_iter()
+    let items: Vec<SurfaceListItem> = surfaces
+        .into_iter()
         .map(|s| SurfaceListItem {
             surface_id: s.surface_id,
             name: s.name,
@@ -203,7 +212,9 @@ pub async fn get_market_data(
     State(state): State<Arc<AppState>>,
     Path(surface_id): Path<String>,
 ) -> Result<Json<ApiResponse<MarketDataSnapshot>>, ApiError> {
-    state.portfolio_service.get_market_data(&surface_id)
+    state
+        .portfolio_service
+        .get_market_data(&surface_id)
         .map(|data| Json(ApiResponse::success(data)))
         .ok_or_else(|| ApiError::not_found("Surface"))
 }
@@ -285,9 +296,15 @@ pub async fn get_order_history(
     let sample_orders: Vec<OrderHistoryItem> = (0..limit.min(5))
         .map(|i| OrderHistoryItem {
             order_id: Uuid::new_v4(),
-            surface_id: query.surface_id.clone()
+            surface_id: query
+                .surface_id
+                .clone()
                 .unwrap_or_else(|| format!("SURFACE-{}", i)),
-            side: if i % 2 == 0 { OrderSide::Buy } else { OrderSide::Sell },
+            side: if i % 2 == 0 {
+                OrderSide::Buy
+            } else {
+                OrderSide::Sell
+            },
             quantity: 1000 + (i * 500) as u64,
             price: Some(0.50 + (i as f64 * 0.05)),
             status: OrderResponseStatus::Filled,
@@ -308,7 +325,9 @@ pub async fn get_timeline(
     State(state): State<Arc<AppState>>,
     Path(hedger_id): Path<String>,
 ) -> Result<Json<ApiResponse<Vec<TimelineEvent>>>, ApiError> {
-    state.portfolio_service.get_portfolio_view(&hedger_id)
+    state
+        .portfolio_service
+        .get_portfolio_view(&hedger_id)
         .map(|portfolio| Json(ApiResponse::success(portfolio.crr_metrics.risk_timeline)))
         .ok_or_else(|| ApiError::not_found("Portfolio"))
 }
@@ -332,16 +351,20 @@ pub async fn get_portfolio_summary(
     State(state): State<Arc<AppState>>,
     Path(hedger_id): Path<String>,
 ) -> Result<Json<ApiResponse<PortfolioSummary>>, ApiError> {
-    let portfolio = state.portfolio_service.get_portfolio_view(&hedger_id)
+    let portfolio = state
+        .portfolio_service
+        .get_portfolio_view(&hedger_id)
         .ok_or_else(|| ApiError::not_found("Portfolio"))?;
 
-    let total_notional: f64 = portfolio.surfaces.iter()
-        .map(|p| p.notional_value)
-        .sum();
-    let total_pnl: f64 = portfolio.surfaces.iter()
+    let total_notional: f64 = portfolio.surfaces.iter().map(|p| p.notional_value).sum();
+    let total_pnl: f64 = portfolio
+        .surfaces
+        .iter()
         .map(|p| p.unrealized_pnl + p.realized_pnl)
         .sum();
-    let unhedged_value: f64 = portfolio.unhedged_exposures.iter()
+    let unhedged_value: f64 = portfolio
+        .unhedged_exposures
+        .iter()
         .map(|e| e.estimated_impact * e.probability)
         .sum();
 

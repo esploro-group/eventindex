@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use chrono::{DateTime, Utc};
 
 /// Unique identifier for policy nodes
 pub type PolicyNodeId = String;
@@ -80,7 +80,9 @@ impl PolicyGraph {
         );
 
         // EU - Similar retail restrictions
-        for code in ["DE", "FR", "IT", "ES", "NL", "BE", "AT", "IE", "PT", "FI", "SE", "DK", "PL"] {
+        for code in [
+            "DE", "FR", "IT", "ES", "NL", "BE", "AT", "IE", "PT", "FI", "SE", "DK", "PL",
+        ] {
             self.jurisdiction_rules.insert(
                 code.to_string(),
                 JurisdictionPolicy {
@@ -245,13 +247,20 @@ pub enum RuleCondition {
     /// Check surface type
     SurfaceType { allowed_types: Vec<String> },
     /// Check jurisdiction
-    Jurisdiction { allowed: Vec<String>, blocked: Vec<String> },
+    Jurisdiction {
+        allowed: Vec<String>,
+        blocked: Vec<String>,
+    },
     /// Check order size
     OrderSize { min: Option<u64>, max: Option<u64> },
     /// Check taxonomy category
     Taxonomy { blocked: Vec<String> },
     /// Custom field check
-    Custom { field: String, operator: String, value: String },
+    Custom {
+        field: String,
+        operator: String,
+        value: String,
+    },
 }
 
 /// Action to take when rule matches
@@ -421,7 +430,11 @@ mod tests {
         // All configured jurisdictions should block retail
         for code in ["US", "GB", "DE", "CA", "AU", "SG"] {
             let policy = graph.get_jurisdiction(code).unwrap();
-            assert!(!policy.retail_allowed, "Jurisdiction {} should block retail", code);
+            assert!(
+                !policy.retail_allowed,
+                "Jurisdiction {} should block retail",
+                code
+            );
         }
     }
 

@@ -5,8 +5,8 @@
 //! - DuckDB integration for analytics queries
 //! - Pre-built analytics queries for common metrics
 
-pub mod parquet_export;
 pub mod duckdb_query;
+pub mod parquet_export;
 
-pub use parquet_export::*;
 pub use duckdb_query::*;
+pub use parquet_export::*;

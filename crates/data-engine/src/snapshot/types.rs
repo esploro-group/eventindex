@@ -34,15 +34,15 @@ pub struct SnapshotHeader {
 #[archive(check_bytes)]
 #[archive_attr(derive(Debug))]
 pub struct SnapshotOrder {
-    pub id: [u8; 16],  // UUID bytes
+    pub id: [u8; 16], // UUID bytes
     pub surface_id: String,
     pub hedger_id: String,
-    pub side: u8,  // 0 = Buy, 1 = Sell
-    pub order_type: u8,  // 0 = Market, 1 = Limit, 2 = IntervalClaim, 3 = EdgeStrike
+    pub side: u8,       // 0 = Buy, 1 = Sell
+    pub order_type: u8, // 0 = Market, 1 = Limit, 2 = IntervalClaim, 3 = EdgeStrike
     pub quantity: u64,
     pub price: Option<u64>,
     pub timestamp: i64,
-    pub status: u8,  // 0 = Pending, 1 = PartiallyFilled, 2 = Filled, 3 = Cancelled
+    pub status: u8, // 0 = Pending, 1 = PartiallyFilled, 2 = Filled, 3 = Cancelled
     pub filled_quantity: u64,
     /// Serialized order type details (for IntervalClaim/EdgeStrike)
     pub type_data: Vec<u8>,
@@ -69,10 +69,10 @@ pub struct SnapshotTrade {
 pub struct SnapshotPosition {
     pub hedger_id: String,
     pub surface_id: String,
-    pub position_type: u8,  // 0 = IntervalClaim, 1 = EdgeStrike
+    pub position_type: u8, // 0 = IntervalClaim, 1 = EdgeStrike
     pub quantity: i64,
     pub average_price: i64,  // Fixed point (multiply by 100)
-    pub unrealized_pnl: i64,  // Fixed point
+    pub unrealized_pnl: i64, // Fixed point
     pub last_updated: i64,
     /// Serialized position type details
     pub type_data: Vec<u8>,
@@ -94,7 +94,7 @@ pub struct SnapshotOrderBookLevel {
 #[archive_attr(derive(Debug))]
 pub struct SnapshotOrderBook {
     pub surface_id: String,
-    pub market_key: String,  // Serialized market key
+    pub market_key: String, // Serialized market key
     pub bids: Vec<SnapshotOrderBookLevel>,
     pub asks: Vec<SnapshotOrderBookLevel>,
 }
@@ -107,7 +107,7 @@ pub struct SnapshotSurface {
     pub id: String,
     pub name: String,
     pub taxonomy: String,
-    pub status: u8,  // 0 = Active, 1 = Suspended, 2 = Settled
+    pub status: u8, // 0 = Active, 1 = Suspended, 2 = Settled
     pub created_at: i64,
     pub settlement_value: Option<i64>,
     /// Additional surface metadata as JSON
@@ -180,9 +180,9 @@ pub struct SystemSnapshot {
 #[archive_attr(derive(Debug))]
 pub struct SnapshotHedger {
     pub id: String,
-    pub tier: u8,  // 1, 2, 3
+    pub tier: u8, // 1, 2, 3
     pub jurisdiction: String,
-    pub compliance_status: u8,  // 0 = Pending, 1 = Approved, 2 = Suspended
+    pub compliance_status: u8, // 0 = Pending, 1 = Approved, 2 = Suspended
     pub created_at: i64,
     pub roles: Vec<String>,
     pub is_retail: bool,

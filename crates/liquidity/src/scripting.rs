@@ -1,7 +1,7 @@
 use crate::types::*;
-use anyhow::{Result, anyhow};
-use mlua::{Lua, Function, Value, Table};
-use tracing::{info, debug};
+use anyhow::{anyhow, Result};
+use mlua::{Function, Lua, Table, Value};
+use tracing::{debug, info};
 
 /// Lua scripting engine for market maker strategies
 pub struct LuaMMEngine {
@@ -43,21 +43,17 @@ impl LuaMMEngine {
         let globals = lua.globals();
 
         // Math helpers
-        let clamp = lua.create_function(|_, (val, min, max): (f64, f64, f64)| {
-            Ok(val.max(min).min(max))
-        })?;
+        let clamp =
+            lua.create_function(|_, (val, min, max): (f64, f64, f64)| Ok(val.max(min).min(max)))?;
         globals.set("clamp", clamp)?;
 
         // Round to tick size
-        let round_to_tick = lua.create_function(|_, (price, tick): (f64, f64)| {
-            Ok((price / tick).round() * tick)
-        })?;
+        let round_to_tick =
+            lua.create_function(|_, (price, tick): (f64, f64)| Ok((price / tick).round() * tick))?;
         globals.set("round_to_tick", round_to_tick)?;
 
         // Calculate mid price
-        let mid_price = lua.create_function(|_, (bid, ask): (f64, f64)| {
-            Ok((bid + ask) / 2.0)
-        })?;
+        let mid_price = lua.create_function(|_, (bid, ask): (f64, f64)| Ok((bid + ask) / 2.0))?;
         globals.set("mid_price", mid_price)?;
 
         // Calculate spread in percentage
@@ -89,7 +85,9 @@ impl LuaMMEngine {
 
     /// Load a strategy script
     pub fn load_strategy(&mut self, name: &str, script: &str) -> Result<()> {
-        self.lua.load(script).exec()
+        self.lua
+            .load(script)
+            .exec()
             .map_err(|e| anyhow!("Failed to load strategy '{}': {}", name, e))?;
 
         self.strategy_name = name.to_string();
@@ -103,10 +101,14 @@ impl LuaMMEngine {
         let request_table = self.request_to_lua(request)?;
 
         // Call the generate_quotes function
-        let generate_fn: Function = self.lua.globals().get("generate_quotes")
+        let generate_fn: Function = self
+            .lua
+            .globals()
+            .get("generate_quotes")
             .map_err(|_| anyhow!("Strategy must define 'generate_quotes' function"))?;
 
-        let result: Table = generate_fn.call(request_table)
+        let result: Table = generate_fn
+            .call(request_table)
             .map_err(|e| anyhow!("Error calling generate_quotes: {}", e))?;
 
         // Convert result back to Rust
@@ -485,14 +487,18 @@ mod tests {
     #[test]
     fn test_load_simple_strategy() {
         let mut engine = LuaMMEngine::new().unwrap();
-        engine.load_strategy("simple", strategies::SIMPLE_MM).unwrap();
+        engine
+            .load_strategy("simple", strategies::SIMPLE_MM)
+            .unwrap();
         assert_eq!(engine.strategy_name(), "simple");
     }
 
     #[test]
     fn test_generate_quotes_simple() {
         let mut engine = LuaMMEngine::new().unwrap();
-        engine.load_strategy("simple", strategies::SIMPLE_MM).unwrap();
+        engine
+            .load_strategy("simple", strategies::SIMPLE_MM)
+            .unwrap();
 
         let request = create_test_request();
         let quotes = engine.generate_quotes(&request).unwrap();
@@ -508,15 +514,23 @@ mod tests {
             let bid = quote.bid_price.unwrap();
             let ask = quote.ask_price.unwrap();
             assert!(bid < ask, "Bid should be less than ask");
-            assert!(bid >= 0.01 && bid <= 0.99, "Bid should be valid probability");
-            assert!(ask >= 0.01 && ask <= 0.99, "Ask should be valid probability");
+            assert!(
+                bid >= 0.01 && bid <= 0.99,
+                "Bid should be valid probability"
+            );
+            assert!(
+                ask >= 0.01 && ask <= 0.99,
+                "Ask should be valid probability"
+            );
         }
     }
 
     #[test]
     fn test_generate_quotes_volatility() {
         let mut engine = LuaMMEngine::new().unwrap();
-        engine.load_strategy("volatility", strategies::VOLATILITY_MM).unwrap();
+        engine
+            .load_strategy("volatility", strategies::VOLATILITY_MM)
+            .unwrap();
 
         let request = create_test_request();
         let quotes = engine.generate_quotes(&request).unwrap();
@@ -527,7 +541,9 @@ mod tests {
     #[test]
     fn test_generate_quotes_aggressive() {
         let mut engine = LuaMMEngine::new().unwrap();
-        engine.load_strategy("aggressive", strategies::AGGRESSIVE_LP).unwrap();
+        engine
+            .load_strategy("aggressive", strategies::AGGRESSIVE_LP)
+            .unwrap();
 
         let request = create_test_request();
         let quotes = engine.generate_quotes(&request).unwrap();
@@ -544,7 +560,9 @@ mod tests {
     #[test]
     fn test_inventory_affects_quotes() {
         let mut engine = LuaMMEngine::new().unwrap();
-        engine.load_strategy("simple", strategies::SIMPLE_MM).unwrap();
+        engine
+            .load_strategy("simple", strategies::SIMPLE_MM)
+            .unwrap();
 
         // Request with no position
         let request1 = create_test_request();
@@ -553,10 +571,10 @@ mod tests {
         // Request with long position
         let mut request2 = create_test_request();
         request2.current_inventory.net_delta = 500.0;
-        request2.current_inventory.interval_positions.insert(
-            IntervalRange::new(0, 25),
-            500
-        );
+        request2
+            .current_inventory
+            .interval_positions
+            .insert(IntervalRange::new(0, 25), 500);
         let quotes2 = engine.generate_quotes(&request2).unwrap();
 
         // With long position, ask quantity should be higher than bid
@@ -576,15 +594,27 @@ mod tests {
         assert_eq!(result, 1.0);
 
         // Test round_to_tick
-        let result: f64 = engine.lua.load("return round_to_tick(0.456, 0.01)").eval().unwrap();
+        let result: f64 = engine
+            .lua
+            .load("return round_to_tick(0.456, 0.01)")
+            .eval()
+            .unwrap();
         assert!((result - 0.46).abs() < 0.001);
 
         // Test mid_price
-        let result: f64 = engine.lua.load("return mid_price(0.4, 0.6)").eval().unwrap();
+        let result: f64 = engine
+            .lua
+            .load("return mid_price(0.4, 0.6)")
+            .eval()
+            .unwrap();
         assert_eq!(result, 0.5);
 
         // Test spread_pct
-        let result: f64 = engine.lua.load("return spread_pct(0.45, 0.55)").eval().unwrap();
+        let result: f64 = engine
+            .lua
+            .load("return spread_pct(0.45, 0.55)")
+            .eval()
+            .unwrap();
         assert!((result - 20.0).abs() < 0.1); // 20% spread
     }
 

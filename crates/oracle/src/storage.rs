@@ -1,11 +1,11 @@
-use crate::feeds::*;
 use crate::aggregator::ReliabilityScore;
 use crate::dispute::DisputeProcess;
-use anyhow::{Result, anyhow};
+use crate::feeds::*;
+use anyhow::{anyhow, Result};
+use chrono::{DateTime, Utc};
 use sled::{Db, Tree};
 use std::path::PathBuf;
-use chrono::{DateTime, Utc};
-use tracing::{info, debug};
+use tracing::{debug, info};
 
 /// Tree names for sled storage
 const FEEDS_TREE: &str = "oracle_feeds";
@@ -103,8 +103,8 @@ impl OracleStorage {
     /// Store a feed
     pub fn store_feed(&self, feed: &OracleFeed) -> Result<()> {
         let key = self.feed_key(&feed.surface_id, &feed.feed_id);
-        let value = serde_json::to_vec(feed)
-            .map_err(|e| anyhow!("Failed to serialize feed: {}", e))?;
+        let value =
+            serde_json::to_vec(feed).map_err(|e| anyhow!("Failed to serialize feed: {}", e))?;
 
         self.feeds_tree.insert(key, value)?;
 
@@ -156,7 +156,8 @@ impl OracleStorage {
         let prefix = format!("{}:", surface_id);
         let mut count = 0;
 
-        let keys: Vec<_> = self.feeds_tree
+        let keys: Vec<_> = self
+            .feeds_tree
             .scan_prefix(prefix.as_bytes())
             .filter_map(|r| r.ok().map(|(k, _)| k))
             .collect();
@@ -192,10 +193,11 @@ impl OracleStorage {
 
     /// Store a source reliability score
     pub fn store_source_score(&self, score: &ReliabilityScore) -> Result<()> {
-        let value = serde_json::to_vec(score)
-            .map_err(|e| anyhow!("Failed to serialize score: {}", e))?;
+        let value =
+            serde_json::to_vec(score).map_err(|e| anyhow!("Failed to serialize score: {}", e))?;
 
-        self.sources_tree.insert(score.source_id.as_bytes(), value)?;
+        self.sources_tree
+            .insert(score.source_id.as_bytes(), value)?;
         Ok(())
     }
 
@@ -232,7 +234,8 @@ impl OracleStorage {
         let value = serde_json::to_vec(resolution)
             .map_err(|e| anyhow!("Failed to serialize resolution: {}", e))?;
 
-        self.resolutions_tree.insert(resolution.surface_id.as_bytes(), value)?;
+        self.resolutions_tree
+            .insert(resolution.surface_id.as_bytes(), value)?;
 
         info!(surface_id = %resolution.surface_id, "Resolution stored");
         Ok(())
@@ -276,7 +279,8 @@ impl OracleStorage {
         let value = serde_json::to_vec(dispute)
             .map_err(|e| anyhow!("Failed to serialize dispute: {}", e))?;
 
-        self.disputes_tree.insert(dispute.surface_id.as_bytes(), value)?;
+        self.disputes_tree
+            .insert(dispute.surface_id.as_bytes(), value)?;
 
         debug!(
             surface_id = %dispute.surface_id,
@@ -372,11 +376,14 @@ mod tests {
     use crate::feeds::{FeedBuilder, FeedSource, ResolutionValue};
 
     fn create_test_feed(surface_id: &str) -> OracleFeed {
-        FeedBuilder::new(surface_id, FeedSource::Newswire {
-            provider: "test".to_string(),
-            article_id: None,
-            url: None,
-        })
+        FeedBuilder::new(
+            surface_id,
+            FeedSource::Newswire {
+                provider: "test".to_string(),
+                article_id: None,
+                url: None,
+            },
+        )
         .resolution(ResolutionValue::Boolean(true))
         .confidence(0.9)
         .build_with_signer(|_| (vec![1, 2, 3], vec![4, 5, 6]))

@@ -22,19 +22,19 @@
 //! let response = client.send_control(request)?;
 //! ```
 
-pub mod types;
 pub mod channels;
 pub mod registry;
+pub mod types;
 
-pub use types::*;
 pub use channels::*;
 pub use registry::*;
+pub use types::*;
 
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
-use tracing::info;
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use std::sync::Arc;
+use tracing::info;
 
 /// Messaging module that manages the communication infrastructure
 pub struct MessagingModule {
@@ -95,22 +95,34 @@ impl MessagingModule {
 
     /// Create a new request client for control plane
     pub fn create_control_client(&self) -> Result<ReqClient> {
-        ReqClient::new(&self.config.control_address, self.config.channel_config.clone())
+        ReqClient::new(
+            &self.config.control_address,
+            self.config.channel_config.clone(),
+        )
     }
 
     /// Create a new reply server for control plane
     pub fn create_control_server(&self) -> Result<RepServer> {
-        RepServer::new(&self.config.control_address, self.config.channel_config.clone())
+        RepServer::new(
+            &self.config.control_address,
+            self.config.channel_config.clone(),
+        )
     }
 
     /// Create a new publisher for market data
     pub fn create_market_data_publisher(&self) -> Result<Publisher> {
-        Publisher::new(&self.config.market_data_address, self.config.channel_config.clone())
+        Publisher::new(
+            &self.config.market_data_address,
+            self.config.channel_config.clone(),
+        )
     }
 
     /// Create a new subscriber for market data
     pub fn create_market_data_subscriber(&self) -> Result<Subscriber> {
-        Subscriber::new(&self.config.market_data_address, self.config.channel_config.clone())
+        Subscriber::new(
+            &self.config.market_data_address,
+            self.config.channel_config.clone(),
+        )
     }
 }
 
@@ -188,12 +200,15 @@ mod tests {
         let registry = module.registry();
 
         // Register a test module
-        registry.register(ModuleRegistrationRequest {
-            module_name: "test-market".to_string(),
-            module_type: ModuleType::MarketEngine,
-            address: "tcp://127.0.0.1:5555".to_string(),
-            capabilities: vec!["matching".to_string()],
-        }).await.unwrap();
+        registry
+            .register(ModuleRegistrationRequest {
+                module_name: "test-market".to_string(),
+                module_type: ModuleType::MarketEngine,
+                address: "tcp://127.0.0.1:5555".to_string(),
+                capabilities: vec!["matching".to_string()],
+            })
+            .await
+            .unwrap();
 
         // Verify through service locator
         let locator = module.service_locator();

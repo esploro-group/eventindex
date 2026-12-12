@@ -1,6 +1,6 @@
-use ed25519_dalek::{SigningKey, VerifyingKey, Signature, Signer, Verifier};
+use anyhow::{anyhow, Result};
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use rand::rngs::OsRng;
-use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
 
 /// Ed25519 key management for audit and attestation
@@ -17,7 +17,7 @@ impl EventIndexKeypair {
         let mut csprng = OsRng;
         let signing_key = SigningKey::generate(&mut csprng);
         let verifying_key = signing_key.verifying_key();
-        
+
         Self {
             signing_key,
             verifying_key,
@@ -67,24 +67,28 @@ impl EventIndexKeypair {
 }
 
 /// Verify signature with public key bytes
-pub fn verify_signature(data: &[u8], signature_bytes: &[u8], public_key_bytes: &[u8]) -> Result<()> {
+pub fn verify_signature(
+    data: &[u8],
+    signature_bytes: &[u8],
+    public_key_bytes: &[u8],
+) -> Result<()> {
     if signature_bytes.len() != 64 {
         return Err(anyhow!("Invalid signature length"));
     }
-    
+
     if public_key_bytes.len() != 32 {
         return Err(anyhow!("Invalid public key length"));
     }
 
     let mut pk_bytes = [0u8; 32];
     pk_bytes.copy_from_slice(public_key_bytes);
-    let verifying_key = VerifyingKey::from_bytes(&pk_bytes)
-        .map_err(|e| anyhow!("Invalid public key: {}", e))?;
-    
+    let verifying_key =
+        VerifyingKey::from_bytes(&pk_bytes).map_err(|e| anyhow!("Invalid public key: {}", e))?;
+
     let mut sig_bytes = [0u8; 64];
     sig_bytes.copy_from_slice(signature_bytes);
     let signature = Signature::from_bytes(&sig_bytes);
-    
+
     verifying_key
         .verify(data, &signature)
         .map_err(|e| anyhow!("Signature verification failed: {}", e))
@@ -108,7 +112,7 @@ where
     pub fn new(data: T, keypair: &EventIndexKeypair) -> Result<Self> {
         let serialized = bincode::serialize(&data)?;
         let signature = keypair.sign(&serialized);
-        
+
         Ok(Self {
             data,
             signature: signature.to_bytes().to_vec(),
@@ -208,7 +212,7 @@ mod tests {
     fn test_keypair_generation() {
         let keypair = EventIndexKeypair::new("test");
         assert_eq!(keypair.domain, "test");
-        
+
         let data = b"test data";
         let signature = keypair.sign(data);
         assert!(keypair.verify(data, &signature).is_ok());
@@ -218,7 +222,7 @@ mod tests {
     fn test_signed_data() {
         let keypair = EventIndexKeypair::new("test");
         let data = "test payload".to_string();
-        
+
         let signed = SignedData::new(data, &keypair).unwrap();
         assert!(signed.verify().is_ok());
     }
@@ -227,10 +231,10 @@ mod tests {
     fn test_key_manager() {
         let key_manager = KeyManager::new();
         let data = b"test data";
-        
+
         let signature = key_manager.sign("market", data).unwrap();
         assert!(key_manager.verify("market", data, &signature).is_ok());
-        
+
         // Should fail with wrong domain
         assert!(key_manager.verify("oracle", data, &signature).is_err());
     }
@@ -240,7 +244,7 @@ mod tests {
         let seed = [0u8; 128];
         let km1 = KeyManager::from_seed(&seed).unwrap();
         let km2 = KeyManager::from_seed(&seed).unwrap();
-        
+
         // Should generate same keys from same seed
         assert_eq!(
             km1.market_keypair.public_key_bytes(),

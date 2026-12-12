@@ -54,25 +54,25 @@ pub enum ModuleMessageType {
     Stop,
     HealthCheck,
     Configure,
-    
+
     // Data messages
     OrderPlaced,
     OrderCancelled,
     Trade,
     Quote,
     Settlement,
-    
+
     // Compliance messages
     PolicyUpdate,
     ComplianceCheck,
-    
+
     // Oracle messages
     FeedUpdate,
     ResolutionUpdate,
-    
+
     // Audit messages
     AuditEvent,
-    
+
     // Custom message types
     Custom(String),
 }
@@ -128,7 +128,9 @@ impl ModuleRegistry {
         key_manager: Arc<KeyManager>,
     ) -> Result<Box<dyn Module>> {
         use market_engine::MarketEngineModule;
-        Ok(Box::new(MarketEngineModule::new(config, key_manager).await?))
+        Ok(Box::new(
+            MarketEngineModule::new(config, key_manager).await?,
+        ))
     }
 
     #[cfg(feature = "compliance-router")]
@@ -138,7 +140,9 @@ impl ModuleRegistry {
         key_manager: Arc<KeyManager>,
     ) -> Result<Box<dyn Module>> {
         use compliance_router::ComplianceRouterModule;
-        Ok(Box::new(ComplianceRouterModule::new(config, key_manager).await?))
+        Ok(Box::new(
+            ComplianceRouterModule::new(config, key_manager).await?,
+        ))
     }
 
     #[cfg(feature = "oracle")]
@@ -270,13 +274,13 @@ mod tests {
     #[tokio::test]
     async fn test_mock_module() {
         let mut mock = MockModule::new("test-module");
-        
+
         assert_eq!(mock.name(), "test-module");
         assert_eq!(mock.health_check().await.unwrap(), ModuleStatus::Healthy);
-        
+
         mock.set_status(ModuleStatus::Degraded);
         assert_eq!(mock.health_check().await.unwrap(), ModuleStatus::Degraded);
-        
+
         assert!(mock.start().await.is_ok());
         assert!(mock.stop().await.is_ok());
     }

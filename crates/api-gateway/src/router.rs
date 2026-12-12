@@ -3,41 +3,67 @@
 //! Sets up all routes for the CFO/CRO Terminal API
 
 use axum::{
-    routing::{get, post, delete},
+    routing::{delete, get, post},
     Router,
 };
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 
-use crate::handlers::{self, AppState};
 use crate::analytics_handlers::{self, AnalyticsState};
+use crate::handlers::{self, AppState};
 
 /// Create the API router with all endpoints
 pub fn create_router(state: Arc<AppState>) -> Router {
     Router::new()
         // Health check
         .route("/health", get(handlers::health_check))
-
         // Portfolio endpoints
         .route("/api/v1/hedgers", get(handlers::list_hedgers))
         .route("/api/v1/portfolio/:hedger_id", get(handlers::get_portfolio))
-        .route("/api/v1/portfolio/:hedger_id/summary", get(handlers::get_portfolio_summary))
-        .route("/api/v1/portfolio/:hedger_id/crr", get(handlers::get_crr_metrics))
-        .route("/api/v1/portfolio/:hedger_id/positions", get(handlers::get_positions))
-        .route("/api/v1/portfolio/:hedger_id/exposures", get(handlers::get_exposures))
-        .route("/api/v1/portfolio/:hedger_id/routing", get(handlers::get_routing_controls))
-        .route("/api/v1/portfolio/:hedger_id/timeline", get(handlers::get_timeline))
-
+        .route(
+            "/api/v1/portfolio/:hedger_id/summary",
+            get(handlers::get_portfolio_summary),
+        )
+        .route(
+            "/api/v1/portfolio/:hedger_id/crr",
+            get(handlers::get_crr_metrics),
+        )
+        .route(
+            "/api/v1/portfolio/:hedger_id/positions",
+            get(handlers::get_positions),
+        )
+        .route(
+            "/api/v1/portfolio/:hedger_id/exposures",
+            get(handlers::get_exposures),
+        )
+        .route(
+            "/api/v1/portfolio/:hedger_id/routing",
+            get(handlers::get_routing_controls),
+        )
+        .route(
+            "/api/v1/portfolio/:hedger_id/timeline",
+            get(handlers::get_timeline),
+        )
         // Order endpoints
-        .route("/api/v1/portfolio/:hedger_id/orders", post(handlers::submit_order))
-        .route("/api/v1/portfolio/:hedger_id/orders", get(handlers::get_order_history))
-        .route("/api/v1/portfolio/:hedger_id/orders/:order_id", delete(handlers::cancel_order))
-
+        .route(
+            "/api/v1/portfolio/:hedger_id/orders",
+            post(handlers::submit_order),
+        )
+        .route(
+            "/api/v1/portfolio/:hedger_id/orders",
+            get(handlers::get_order_history),
+        )
+        .route(
+            "/api/v1/portfolio/:hedger_id/orders/:order_id",
+            delete(handlers::cancel_order),
+        )
         // Surface & market data endpoints
         .route("/api/v1/surfaces", get(handlers::list_surfaces))
-        .route("/api/v1/surfaces/:surface_id/market", get(handlers::get_market_data))
-
+        .route(
+            "/api/v1/surfaces/:surface_id/market",
+            get(handlers::get_market_data),
+        )
         // Apply middleware
         .layer(TraceLayer::new_for_http())
         .layer(
@@ -53,23 +79,49 @@ pub fn create_router(state: Arc<AppState>) -> Router {
 pub fn create_analytics_router(state: Arc<AnalyticsState>) -> Router {
     Router::new()
         // Price data endpoints
-        .route("/api/v1/analytics/prices/:surface_id", get(analytics_handlers::get_price_history))
-        .route("/api/v1/analytics/prices/:surface_id/latest", get(analytics_handlers::get_latest_price))
-        .route("/api/v1/analytics/prices/:surface_id/ohlcv", get(analytics_handlers::get_ohlcv))
-        .route("/api/v1/analytics/prices/:surface_id/twap", get(analytics_handlers::get_twap))
-        .route("/api/v1/analytics/prices/:surface_id/vwap", get(analytics_handlers::get_vwap))
-        .route("/api/v1/analytics/prices/:surface_id/volume-profile", get(analytics_handlers::get_volume_profile))
-
+        .route(
+            "/api/v1/analytics/prices/:surface_id",
+            get(analytics_handlers::get_price_history),
+        )
+        .route(
+            "/api/v1/analytics/prices/:surface_id/latest",
+            get(analytics_handlers::get_latest_price),
+        )
+        .route(
+            "/api/v1/analytics/prices/:surface_id/ohlcv",
+            get(analytics_handlers::get_ohlcv),
+        )
+        .route(
+            "/api/v1/analytics/prices/:surface_id/twap",
+            get(analytics_handlers::get_twap),
+        )
+        .route(
+            "/api/v1/analytics/prices/:surface_id/vwap",
+            get(analytics_handlers::get_vwap),
+        )
+        .route(
+            "/api/v1/analytics/prices/:surface_id/volume-profile",
+            get(analytics_handlers::get_volume_profile),
+        )
         // Probability & heatmap endpoints
-        .route("/api/v1/analytics/probability/:surface_id", get(analytics_handlers::get_probability_curve))
-        .route("/api/v1/analytics/heatmap/:surface_id", get(analytics_handlers::get_heatmap))
-
+        .route(
+            "/api/v1/analytics/probability/:surface_id",
+            get(analytics_handlers::get_probability_curve),
+        )
+        .route(
+            "/api/v1/analytics/heatmap/:surface_id",
+            get(analytics_handlers::get_heatmap),
+        )
         // Cross-surface analytics
-        .route("/api/v1/analytics/correlation", get(analytics_handlers::get_correlation))
-
+        .route(
+            "/api/v1/analytics/correlation",
+            get(analytics_handlers::get_correlation),
+        )
         // Stats
-        .route("/api/v1/analytics/stats", get(analytics_handlers::get_analytics_stats))
-
+        .route(
+            "/api/v1/analytics/stats",
+            get(analytics_handlers::get_analytics_stats),
+        )
         // Apply middleware
         .layer(TraceLayer::new_for_http())
         .layer(

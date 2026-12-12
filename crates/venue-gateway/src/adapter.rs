@@ -36,10 +36,19 @@ pub trait VenueAdapter: Send + Sync {
     async fn submit_order(&self, order: &VenueOrder) -> Result<OrderSubmitResult>;
 
     /// Cancel order
-    async fn cancel_order(&self, order_id: OrderId, venue_order_id: &str) -> Result<OrderCancelResult>;
+    async fn cancel_order(
+        &self,
+        order_id: OrderId,
+        venue_order_id: &str,
+    ) -> Result<OrderCancelResult>;
 
     /// Modify order
-    async fn modify_order(&self, order_id: OrderId, venue_order_id: &str, modifications: OrderModification) -> Result<OrderModifyResult>;
+    async fn modify_order(
+        &self,
+        order_id: OrderId,
+        venue_order_id: &str,
+        modifications: OrderModification,
+    ) -> Result<OrderModifyResult>;
 
     /// Subscribe to market data
     async fn subscribe_market_data(&self, instruments: Vec<VenueInstrumentId>) -> Result<()>;
@@ -54,10 +63,18 @@ pub trait VenueAdapter: Send + Sync {
     async fn reconcile_positions(&self) -> Result<ReconciliationResult>;
 
     /// Get order status
-    async fn get_order_status(&self, order_id: OrderId, venue_order_id: &str) -> Result<OrderStatus>;
+    async fn get_order_status(
+        &self,
+        order_id: OrderId,
+        venue_order_id: &str,
+    ) -> Result<OrderStatus>;
 
     /// Get trades for order
-    async fn get_order_trades(&self, order_id: OrderId, venue_order_id: &str) -> Result<Vec<VenueTrade>>;
+    async fn get_order_trades(
+        &self,
+        order_id: OrderId,
+        venue_order_id: &str,
+    ) -> Result<Vec<VenueTrade>>;
 }
 
 /// Order submission result
@@ -238,7 +255,12 @@ impl FIXAdapter {
     }
 
     /// Build cancel request
-    fn build_cancel_request(&self, order_id: OrderId, venue_order_id: &str, seq_num: u64) -> String {
+    fn build_cancel_request(
+        &self,
+        order_id: OrderId,
+        venue_order_id: &str,
+        seq_num: u64,
+    ) -> String {
         format!(
             "8=FIX.4.4|9=000|35=F|34={}|49={}|56={}|52={}|41={}|37={}|10=000|",
             seq_num,
@@ -316,7 +338,11 @@ impl VenueAdapter for FIXAdapter {
         })
     }
 
-    async fn cancel_order(&self, order_id: OrderId, venue_order_id: &str) -> Result<OrderCancelResult> {
+    async fn cancel_order(
+        &self,
+        order_id: OrderId,
+        venue_order_id: &str,
+    ) -> Result<OrderCancelResult> {
         let seq_num = self.next_sequence().await;
         let _msg = self.build_cancel_request(order_id, venue_order_id, seq_num);
 
@@ -335,7 +361,12 @@ impl VenueAdapter for FIXAdapter {
         })
     }
 
-    async fn modify_order(&self, order_id: OrderId, venue_order_id: &str, modifications: OrderModification) -> Result<OrderModifyResult> {
+    async fn modify_order(
+        &self,
+        order_id: OrderId,
+        venue_order_id: &str,
+        modifications: OrderModification,
+    ) -> Result<OrderModifyResult> {
         // FIX cancel/replace (35=G)
         let mut orders = self.orders.write().await;
         if let Some(order) = orders.get_mut(&order_id) {
@@ -392,7 +423,11 @@ impl VenueAdapter for FIXAdapter {
         })
     }
 
-    async fn get_order_status(&self, order_id: OrderId, _venue_order_id: &str) -> Result<OrderStatus> {
+    async fn get_order_status(
+        &self,
+        order_id: OrderId,
+        _venue_order_id: &str,
+    ) -> Result<OrderStatus> {
         let orders = self.orders.read().await;
         Ok(orders
             .get(&order_id)
@@ -400,7 +435,11 @@ impl VenueAdapter for FIXAdapter {
             .unwrap_or(OrderStatus::Pending))
     }
 
-    async fn get_order_trades(&self, _order_id: OrderId, _venue_order_id: &str) -> Result<Vec<VenueTrade>> {
+    async fn get_order_trades(
+        &self,
+        _order_id: OrderId,
+        _venue_order_id: &str,
+    ) -> Result<Vec<VenueTrade>> {
         // In production, query venue for execution reports
         Ok(vec![])
     }
@@ -473,7 +512,11 @@ impl VenueAdapter for RESTAdapter {
         })
     }
 
-    async fn cancel_order(&self, order_id: OrderId, venue_order_id: &str) -> Result<OrderCancelResult> {
+    async fn cancel_order(
+        &self,
+        order_id: OrderId,
+        venue_order_id: &str,
+    ) -> Result<OrderCancelResult> {
         let mut orders = self.orders.write().await;
         if let Some(order) = orders.get_mut(&order_id) {
             order.status = OrderStatus::Cancelled;
@@ -487,7 +530,12 @@ impl VenueAdapter for RESTAdapter {
         })
     }
 
-    async fn modify_order(&self, order_id: OrderId, venue_order_id: &str, modifications: OrderModification) -> Result<OrderModifyResult> {
+    async fn modify_order(
+        &self,
+        order_id: OrderId,
+        venue_order_id: &str,
+        modifications: OrderModification,
+    ) -> Result<OrderModifyResult> {
         let mut orders = self.orders.write().await;
         if let Some(order) = orders.get_mut(&order_id) {
             if let Some(qty) = modifications.quantity {
@@ -527,7 +575,11 @@ impl VenueAdapter for RESTAdapter {
         })
     }
 
-    async fn get_order_status(&self, order_id: OrderId, _venue_order_id: &str) -> Result<OrderStatus> {
+    async fn get_order_status(
+        &self,
+        order_id: OrderId,
+        _venue_order_id: &str,
+    ) -> Result<OrderStatus> {
         let orders = self.orders.read().await;
         Ok(orders
             .get(&order_id)
@@ -535,7 +587,11 @@ impl VenueAdapter for RESTAdapter {
             .unwrap_or(OrderStatus::Pending))
     }
 
-    async fn get_order_trades(&self, _order_id: OrderId, _venue_order_id: &str) -> Result<Vec<VenueTrade>> {
+    async fn get_order_trades(
+        &self,
+        _order_id: OrderId,
+        _venue_order_id: &str,
+    ) -> Result<Vec<VenueTrade>> {
         Ok(vec![])
     }
 }

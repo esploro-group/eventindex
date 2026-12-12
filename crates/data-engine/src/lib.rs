@@ -1,25 +1,22 @@
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use tracing::info;
 
-pub mod snapshot;
 pub mod analytics;
+pub mod snapshot;
 
 pub use snapshot::{
-    SnapshotManager, SnapshotConfig, SystemSnapshot, SnapshotHeader,
-    MarketEngineSnapshot, ComplianceSnapshot, SnapshotEntry,
-    SnapshotOrder, SnapshotTrade, SnapshotPosition, SnapshotSurface,
-    SnapshotHedger, SnapshotAttestation, SnapshotOrderBook,
-    SnapshotOrderBookLevel, VerificationResult, SnapshotStats,
-    SNAPSHOT_VERSION, SNAPSHOT_MAGIC,
+    ComplianceSnapshot, MarketEngineSnapshot, SnapshotAttestation, SnapshotConfig, SnapshotEntry,
+    SnapshotHeader, SnapshotHedger, SnapshotManager, SnapshotOrder, SnapshotOrderBook,
+    SnapshotOrderBookLevel, SnapshotPosition, SnapshotStats, SnapshotSurface, SnapshotTrade,
+    SystemSnapshot, VerificationResult, SNAPSHOT_MAGIC, SNAPSHOT_VERSION,
 };
 
 pub use analytics::{
-    ParquetExporter, ExportConfig, CompressionType,
-    TradeRecord, OrderRecord, PositionRecord, AuditRecord,
-    AnalyticsEngine, SurfaceVolume, TimeVolume, TraderStats,
-    FillRateStats, LatencyStats, PositionSummary, HedgerPosition, RiskMetrics,
+    AnalyticsEngine, AuditRecord, CompressionType, ExportConfig, FillRateStats, HedgerPosition,
+    LatencyStats, OrderRecord, ParquetExporter, PositionRecord, PositionSummary, RiskMetrics,
+    SurfaceVolume, TimeVolume, TradeRecord, TraderStats,
 };
 
 pub struct DataEngine {
@@ -53,7 +50,11 @@ impl DataEngine {
     }
 
     /// Create a system snapshot
-    pub fn create_snapshot(&self, snapshot: SystemSnapshot, description: Option<String>) -> Result<SnapshotEntry> {
+    pub fn create_snapshot(
+        &self,
+        snapshot: SystemSnapshot,
+        description: Option<String>,
+    ) -> Result<SnapshotEntry> {
         self.snapshot_manager
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!("Snapshot manager not initialized"))?
@@ -96,19 +97,19 @@ impl Module for DataEngine {
     fn name(&self) -> &str {
         &self.name
     }
-    
+
     async fn start(&mut self) -> Result<()> {
         info!("Starting Data Engine module");
         self.running = true;
         Ok(())
     }
-    
+
     async fn stop(&mut self) -> Result<()> {
         info!("Stopping Data Engine module");
         self.running = false;
         Ok(())
     }
-    
+
     async fn health_check(&self) -> Result<HealthStatus> {
         if self.running {
             Ok(HealthStatus {
@@ -122,7 +123,7 @@ impl Module for DataEngine {
             })
         }
     }
-    
+
     fn is_running(&self) -> bool {
         self.running
     }

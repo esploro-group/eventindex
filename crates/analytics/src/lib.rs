@@ -57,31 +57,33 @@
 //! # }
 //! ```
 
-use async_trait::async_trait;
 use anyhow::Result;
-use eventindex_shared::{Module, HealthStatus};
+use async_trait::async_trait;
+use eventindex_shared::{HealthStatus, Module};
 use std::sync::Arc;
 use tracing::info;
 
 // Core modules
+pub mod heatmap;
+pub mod memory;
+pub mod pipeline;
+pub mod probability;
 pub mod store;
 pub mod types;
-pub mod memory;
-pub mod probability;
-pub mod heatmap;
-pub mod pipeline;
 
 // Optional DuckDB backend
 #[cfg(feature = "duckdb-backend")]
 pub mod duckdb_backend;
 
 // Public exports
-pub use store::{AnalyticsError, AnalyticsResult, AnalyticsStore, TimeResolution, StorageStats};
-pub use types::*;
+pub use heatmap::{HeatmapConfig, HeatmapGenerator, SurfaceType};
 pub use memory::MemoryStore;
+pub use pipeline::{
+    AnalyticsPipeline, PipelineConfig, ProcessedMetrics, StreamProcessor, SurfaceMetadata,
+};
 pub use probability::ProbabilityCalculator;
-pub use heatmap::{HeatmapGenerator, HeatmapConfig, SurfaceType};
-pub use pipeline::{AnalyticsPipeline, PipelineConfig, SurfaceMetadata, StreamProcessor, ProcessedMetrics};
+pub use store::{AnalyticsError, AnalyticsResult, AnalyticsStore, StorageStats, TimeResolution};
+pub use types::*;
 
 #[cfg(feature = "duckdb-backend")]
 pub use duckdb_backend::DuckDBStore;
@@ -218,12 +220,10 @@ pub fn create_store(config: &AnalyticsConfig) -> Box<dyn AnalyticsStore> {
     match &config.backend {
         StorageBackend::Memory => Box::new(MemoryStore::new()),
         #[cfg(feature = "duckdb-backend")]
-        StorageBackend::DuckDB => {
-            match &config.db_path {
-                Some(path) => Box::new(DuckDBStore::open(path).expect("Failed to open DuckDB")),
-                None => Box::new(DuckDBStore::in_memory().expect("Failed to create in-memory DuckDB")),
-            }
-        }
+        StorageBackend::DuckDB => match &config.db_path {
+            Some(path) => Box::new(DuckDBStore::open(path).expect("Failed to open DuckDB")),
+            None => Box::new(DuckDBStore::in_memory().expect("Failed to create in-memory DuckDB")),
+        },
     }
 }
 

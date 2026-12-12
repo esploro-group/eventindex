@@ -8,9 +8,9 @@
 //! - End-to-end EQC certification tests
 
 pub mod fixtures;
-pub mod oracle_dispute;
 pub mod liquidity_load;
 pub mod mm_simulation;
+pub mod oracle_dispute;
 
 #[cfg(test)]
 mod tests {
