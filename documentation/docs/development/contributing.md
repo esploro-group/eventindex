@@ -14,7 +14,7 @@ Thank you for your interest in contributing to EventIndex!
 
 ```bash
 # Clone the repository
-git clone https://github.com/Skelf-Research/eventindex.git
+git clone https://github.com/esploro-group/eventindex.git
 cd eventindex
 
 # Install Rust (if needed)

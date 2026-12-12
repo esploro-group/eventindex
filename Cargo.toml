@@ -28,7 +28,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["EventIndex Team"]
 license = "MIT"
-repository = "https://github.com/Skelf-Research/eventindex"
+repository = "https://github.com/esploro-group/eventindex"
 
 [workspace.dependencies]
 # Core async runtime

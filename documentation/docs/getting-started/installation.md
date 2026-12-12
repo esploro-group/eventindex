@@ -79,7 +79,7 @@ rustup default stable
 
 ```bash
 # Clone the repository
-git clone https://github.com/Skelf-Research/eventindex.git
+git clone https://github.com/esploro-group/eventindex.git
 cd eventindex
 
 # Build release binary
@@ -103,11 +103,11 @@ sudo apt-get install -y \
 
 ## Binary Installation
 
-Download pre-built binaries from the [releases page](https://github.com/Skelf-Research/eventindex/releases):
+Download pre-built binaries from the [releases page](https://github.com/esploro-group/eventindex/releases):
 
 ```bash
 # Download the latest release
-curl -LO https://github.com/Skelf-Research/eventindex/releases/latest/download/eventindex-linux-amd64.tar.gz
+curl -LO https://github.com/esploro-group/eventindex/releases/latest/download/eventindex-linux-amd64.tar.gz
 
 # Extract
 tar -xzf eventindex-linux-amd64.tar.gz

@@ -428,7 +428,7 @@ Before reporting issues, gather:
 
 ### Support Channels
 
-- **GitHub Issues**: [github.com/Skelf-Research/eventindex/issues](https://github.com/Skelf-Research/eventindex/issues)
+- **GitHub Issues**: [github.com/esploro-group/eventindex/issues](https://github.com/esploro-group/eventindex/issues)
 - **Documentation**: [docs.eventindex.io](https://docs.eventindex.io)
 
 ### Debug Mode

@@ -126,4 +126,4 @@ Comprehensive market analytics:
 
 ## License
 
-EventIndex is released under the MIT License. See the [repository](https://github.com/Skelf-Research/eventindex) for details.
+EventIndex is released under the MIT License. See the [repository](https://github.com/esploro-group/eventindex) for details.

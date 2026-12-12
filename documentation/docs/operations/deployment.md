@@ -397,7 +397,7 @@ spec:
 
 ```bash
 # Download binary
-curl -LO https://github.com/Skelf-Research/eventindex/releases/latest/download/eventindex-linux-amd64.tar.gz
+curl -LO https://github.com/esploro-group/eventindex/releases/latest/download/eventindex-linux-amd64.tar.gz
 tar -xzf eventindex-linux-amd64.tar.gz
 sudo mv eventindex /usr/local/bin/
 

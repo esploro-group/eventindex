@@ -3,8 +3,8 @@ site_description: High-performance event contract trading platform
 site_author: EventIndex Team
 site_url: https://docs.eventindex.io
 
-repo_name: Skelf-Research/eventindex
-repo_url: https://github.com/Skelf-Research/eventindex
+repo_name: esploro-group/eventindex
+repo_url: https://github.com/esploro-group/eventindex
 
 theme:
   name: material
@@ -91,7 +91,7 @@ markdown_extensions:
   - pymdownx.keys
   - pymdownx.magiclink:
       repo_url_shorthand: true
-      user: Skelf-Research
+      user: esploro-group
       repo: eventindex
   - pymdownx.mark
   - pymdownx.smartsymbols
@@ -114,5 +114,5 @@ plugins:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/Skelf-Research/eventindex
+      link: https://github.com/esploro-group/eventindex
   generator: false
