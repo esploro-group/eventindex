@@ -1,62 +1,83 @@
-# Build stage
-FROM rust:1.82-slim-bullseye AS builder
+# syntax=docker/dockerfile:1
+
+# ---------------------------------------------------------------------------
+# Build stage: compiles all three binaries
+#   eventindex      - orchestrator / module loader
+#   eventindex-api  - terminal REST API (demo dataset)
+#   eventindex-mcp  - MCP server (stdio)
+# ---------------------------------------------------------------------------
+FROM rust:1-slim-bookworm AS builder
 
 WORKDIR /app
 
-# Install build dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     libssl-dev \
     cmake \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy workspace files
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 
-# Build release binary
-RUN cargo build --release --bin eventindex
+RUN cargo build --release --locked \
+    --bin eventindex --bin eventindex-api --bin eventindex-mcp
 
-# Runtime stage
-FROM debian:bullseye-slim
+# ---------------------------------------------------------------------------
+# MCP image: ghcr.io/esploro-group/eventindex-mcp
+#   docker run -i --rm ghcr.io/esploro-group/eventindex-mcp:<tag>
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim AS mcp
+
+LABEL org.opencontainers.image.source="https://github.com/esploro-group/eventindex" \
+      org.opencontainers.image.description="EventIndex MCP server (stdio)" \
+      org.opencontainers.image.licenses="MIT" \
+      io.modelcontextprotocol.server.name="io.github.esploro-group/eventindex"
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -r -s /bin/false eventindex
+
+COPY --from=builder /app/target/release/eventindex-mcp /usr/local/bin/eventindex-mcp
+
+USER eventindex
+ENV RUST_LOG=warn
+ENTRYPOINT ["/usr/local/bin/eventindex-mcp"]
+
+# ---------------------------------------------------------------------------
+# Default image: ghcr.io/esploro-group/eventindex
+#   docker run -p 8080:8080 ghcr.io/esploro-group/eventindex:<tag>
+# Serves the terminal REST API; the orchestrator is available as `eventindex`.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim AS runtime
+
+LABEL org.opencontainers.image.source="https://github.com/esploro-group/eventindex" \
+      org.opencontainers.image.description="EventIndex event-risk hedging platform" \
+      org.opencontainers.image.licenses="MIT"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -r -s /bin/false eventindex
 
 WORKDIR /app
 
-# Install runtime dependencies
-RUN apt-get update && apt-get install -y \
-    ca-certificates \
-    libssl1.1 \
-    && rm -rf /var/lib/apt/lists/*
-
-# Create non-root user
-RUN useradd -r -s /bin/false eventindex
-
-# Copy binary from builder
 COPY --from=builder /app/target/release/eventindex /usr/local/bin/eventindex
+COPY --from=builder /app/target/release/eventindex-api /usr/local/bin/eventindex-api
+COPY --from=builder /app/target/release/eventindex-mcp /usr/local/bin/eventindex-mcp
+COPY eventindex.toml /app/config/config.toml
 
-# Create data directories
-RUN mkdir -p /app/data /app/config && \
-    chown -R eventindex:eventindex /app
+RUN mkdir -p /app/data && chown -R eventindex:eventindex /app
 
 USER eventindex
 
-# Environment configuration
 ENV RUST_LOG=info
-ENV EVENTINDEX_CONFIG=/app/config/config.toml
 
-# Expose ports
-# API Gateway
+# Terminal REST API
 EXPOSE 8080
-# Metrics
-EXPOSE 9090
-# Internal messaging
-EXPOSE 16000-16010
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/health || exit 1
+    CMD curl -fsS http://127.0.0.1:8080/health || exit 1
 
-# Default command
-ENTRYPOINT ["/usr/local/bin/eventindex"]
-CMD ["--config", "/app/config/config.toml"]
+CMD ["eventindex-api", "--host", "0.0.0.0", "--port", "8080"]
