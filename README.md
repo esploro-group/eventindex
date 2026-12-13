@@ -1,117 +1,309 @@
-# EventIndex Platform
+<p align="center">
+  <img src="https://raw.githubusercontent.com/esploro-group/.github/main/profile/assets/logo.svg" width="88" alt="Esploro logo" />
+</p>
 
-EventIndex delivers **enterprise event-risk hedging with venue-grade liquidity**. Treasury and risk teams express timing, regulatory, and macro exposures in a CFO/CRO-native terminal; when desired, exposure routes to a CFTC-aligned venue where professional market makers provide depth. The system ships as a single Rust binary with pluggable modules so enterprises, venues, and liquidity providers all operate on the same hardened stack.
+<h1 align="center">EventIndex</h1>
 
-## Mission & Positioning
+<p align="center"><strong>Event-risk hedging infrastructure for treasury and risk teams, in Rust.</strong><br/>
+Turn calendar risks (an FDA decision window, a CPI print, an FAA certification) into measured, compliance-checked, auditable hedges.</p>
 
-- **Identity:** Event-indexed risk, treasury, and forecasting infrastructure for CFOs and CROs.
-- **Narrative:** “Enterprise event hedging & timing-risk platform with venue liquidity” → avoids any betting/prediction framing.
-- **Personas:** Enterprise hedgers (treasury, FP&A, supply chain, regulatory affairs), CRO/compliance teams, regulated venues (DCM/SEF), and professional market makers.
-- **Forbidden Surfaces:** sports, entertainment, terror, crime, assassination, mass-casualty, lottery, youth events, and any contract primarily driven by MNPI without a compliance wall.
+<p align="center">
+  <a href="https://github.com/esploro-group/eventindex/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/esploro-group/eventindex/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-14324f.svg"></a>
+  <a href="https://docs.esploro.group/eventindex/"><img alt="Docs" src="https://img.shields.io/badge/docs-docs.esploro.group-b79b52.svg"></a>
+  <a href="mcp/server.json"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-14324f.svg"></a>
+  <img alt="Rust 1.88+" src="https://img.shields.io/badge/rust-1.88%2B-14324f.svg">
+  <img alt="Status: pre-1.0" src="https://img.shields.io/badge/status-pre--1.0-b79b52.svg">
+</p>
 
-### Value Proposition
+<p align="center">
+  <img src="docs/assets/screenshots/quickstart.png" width="820" alt="Terminal: eventindex-api serving the HEDGE-PHARMA-001 portfolio summary and unhedged exposures over REST" />
+</p>
 
-1. **Legitimacy Layer:** Transforms enterprise forecasting into regulated event-derivatives infrastructure.
-2. **Single Binary Deployment:** SOC2/SOX-friendly rollout with minimal operational complexity.
-3. **Liquidity Confidence:** Embedded MM hooks and venue connectivity ready on day one.
-4. **Auditability:** Rkyv + Parquet + signed attestations for regulators, auditors, and boards.
+---
 
-## Product Pillars
+EventIndex gives a CFO or CRO a single view of event-driven budget risk:
+which dated events (regulatory decisions, macro prints, infrastructure
+outages) can move the plan, how much is already hedged, what is left, and
+whether a proposed hedge would clear compliance. It is a Cargo workspace of
+focused crates (matching, compliance routing, oracle resolution with a
+dispute ladder, Ed25519-signed audit ledger, FP&A Monte Carlo, Parquet/DuckDB
+analytics) plus three binaries: an orchestrator, a terminal REST API and an
+MCP server for AI agents.
 
-1. **Enterprise Hedging First** – Surfaces originate from bona fide treasury, supply-chain, and regulatory risks. Contracts focus on CPI surprises, FAA downtime, FDA windows, energy outages, and similar calendar shocks.
-2. **Venue as Liquidity Release Valve** – Approved risk transfers clear through a regulated venue so market makers quote interval/binary ladders with deterministic settlement and audit.
-3. **Compliance-Rich Control Plane** – Event Qualification Committee workflow, MNPI attestations, and geofenced routing ensure only admissible surfaces ever reach order flow.
-4. **Ledgered Resolution + Data** – Oracles, attestations, and Parquet/DuckDB exports keep forecasting, audit, and analytics teams aligned on truth sets.
+> **Status: pre-1.0.** The crates are libraries with unit and integration
+> tests. The terminal API and MCP server run on an in-memory demo dataset.
+> Venue connectivity (FIX/REST adapters) is simulated; nothing in this
+> repository sends orders to a real venue, and nothing here has been reviewed
+> or approved by a regulator.
 
-## Technical Topology
+## Contents
 
+[Quickstart](#quickstart) · [What's inside](#whats-inside) · [MCP server](#mcp-server) · [Integrations](#integrations) · [Architecture](#architecture) · [Configuration](#configuration) · [Positioning](#positioning) · [Development](#development)
+
+## Quickstart
+
+Needs Rust 1.88+ and a C/C++ toolchain. The first build compiles every
+dependency and takes a few minutes; after that each step below runs in seconds.
+
+```sh
+git clone https://github.com/esploro-group/eventindex.git && cd eventindex
+cargo build --bin eventindex-api --bin eventindex-mcp
+
+# 1. Start the terminal REST API on the demo dataset (127.0.0.1:8080)
+./target/debug/eventindex-api &
+
+# 2. Ask for the demo hedger's portfolio summary
+curl -s localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/summary
+
+# 3. Give Claude Code the MCP tools
+claude mcp add eventindex -- "$PWD/target/debug/eventindex-mcp"
 ```
-┌─────────────────────────┐
-│ EventIndex Binary (Rust)│
-│ Orchestrator + Loader   │
-└───────────────┬─────────┘
-                │ async-nng mesh
-────────────────┼───────────────────────
-                │
-Modules
-  • Market Engine (interval + edge strike ladder, MM hooks)
-  • Compliance Router (policy graph, wasm policies)
-  • Oracle Aggregation & Resolution Layer (signed feeds, dispute ladder)
-  • Liquidity & Risk (quote surfaces, Kelly/Brier analytics)
-  • API Gateway (REST/gRPC/WebSocket over NNG)
-  • Data Engine (Parquet, DuckDB, forecasting surfaces)
-  • Storage (sled hot KV, Rkyv snapshots, S3 cold ledger)
-  • Reporting (sqlx schemas for CFTC CA/PCR/LTR)
-  • Audit (attestation log, Ed25519 signatures)
+
+Step 2 returns 3 positions and 2 unhedged exposures for `HEDGE-PHARMA-001`.
+In Claude Code, ask *"Would a 500-contract buy on FDA-APPROVAL-XYZ-2025 for
+HEDGE-PHARMA-001 in the US pass compliance?"* to have it call
+`check_order_compliance`. Stop the API with `kill %1`.
+
+## What's inside
+
+| Capability | What it does today | Crate |
+|---|---|---|
+| Terminal API | Portfolio view, CRR (calendar-risk reduction) dashboard, positions, unhedged exposures, routing controls, order tickets, price analytics over REST | [`api-gateway`](crates/api-gateway) |
+| Compliance router | Policy graph: blocked taxonomies, per-jurisdiction retail/institutional rules and disclosures, hedger tiers, EQC approval, position and notional limits, MNPI attestation; hot-swappable policy | [`compliance-router`](crates/compliance-router) |
+| Event Qualification Committee | Surface proposal workflow: staged review, committee votes with quorum, resolution standards, activate/suspend/delist | [`eqc`](crates/eqc) |
+| Market engine | Order book and matching for interval and edge-strike claims, sled-backed storage | [`market-engine`](crates/market-engine) |
+| Oracle and disputes | Signed feed aggregation, automated resolution, dispute ladder (panel, arbitrator) with time windows | [`oracle`](crates/oracle) |
+| Audit ledger | Append-only, sequence-numbered, Ed25519-signed audit events in sled | [`audit`](crates/audit) |
+| FP&A | Monte Carlo budget-at-risk (VaR/CVaR, probability of missing budget), hedge optimiser, what-if analysis | [`fpa`](crates/fpa) |
+| Analytics | Implied probability curves, delta-of-delay heatmaps, OHLCV/TWAP/VWAP, correlations; in-memory and DuckDB stores | [`analytics`](crates/analytics) |
+| Data engine | Parquet export, DuckDB queries over exports, rkyv snapshots | [`data-engine`](crates/data-engine) |
+| Regulatory reporting | Postgres (sqlx) schemas and queries for activity, position-concentration and large-trader reports | [`reporting`](crates/reporting) |
+| Liquidity and MM program | Quote validation, Lua-scripted quoting, MM tiers, quote bands, inventory limits, rebates | [`liquidity`](crates/liquidity), [`mm-capital`](crates/mm-capital) |
+| Parametric triggers | Weather, grid and port-congestion trigger conditions for RWA/insurance use cases (feeds are stubbed) | [`rwa-insurance`](crates/rwa-insurance) |
+| Venue gateway | Adapter pattern (FIX, REST), smart order routing with compliance checks; connections are simulated | [`venue-gateway`](crates/venue-gateway) |
+| Messaging and orchestration | NNG req/rep and pub/sub fabric, module registry, feature-flagged module loader | [`messaging`](crates/messaging), [`eventindex-core`](crates/eventindex-core) |
+| MCP server | Nine read-only tools for agents (below) | [`mcp-server`](crates/mcp-server) |
+
+## MCP server
+
+`eventindex-mcp` is a stdio MCP server built on the official Rust SDK
+([`rmcp`](https://crates.io/crates/rmcp)). It links the EventIndex crates
+directly, so there is no extra service to run. Every tool is annotated
+read-only; none places, routes or cancels an order.
+
+| Tool | Returns |
+|---|---|
+| `list_surfaces` | Event-risk surfaces with category, status, expected resolution |
+| `get_market_snapshot` | Bid/ask, last, 24h volume, implied probability for a surface |
+| `list_hedgers` | Hedger portfolio ids |
+| `get_portfolio` | Positions, CRR dashboard, unhedged exposures, routing controls |
+| `get_portfolio_summary` | Position count, notional, P&L, CRR, probability-weighted unhedged exposure |
+| `get_unhedged_exposures` | Exposures with impact, probability, risk date, priority, suggested surface |
+| `get_compliance_policy` | Blocked taxonomies, jurisdiction rules, position limits, MNPI settings |
+| `check_order_compliance` | Pre-trade decision, violations, warnings and required attestations for a proposed order |
+| `simulate_hedge_scenario` | Monte Carlo budget-at-risk, hedged vs unhedged: VaR/CVaR 95, P(miss budget), variance reduction, hedge cost-benefit |
+
+<p align="center">
+  <img src="docs/assets/screenshots/compliance.png" width="820" alt="check_order_compliance results for five proposed orders and a hedged vs unhedged Monte Carlo comparison, called over MCP" />
+</p>
+
+**Install**
+
+```sh
+cargo install --locked --path crates/mcp-server   # puts eventindex-mcp on PATH
 ```
 
-### Storage & Data Tiers
+**Claude Code**
 
-- **Hot:** sled for matching, orders, positions
-- **Warm:** Rkyv Merkle snapshots for deterministic replay
-- **Cold:** S3 Parquet archives, queryable via embedded DuckDB for analytics and CFO dashboards
+```sh
+claude mcp add eventindex -- eventindex-mcp
+```
 
-### Messaging
+**Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`.cursor/mcp.json`)
 
-- `async-nng` fabric with Req/Rep for control and Pub/Sub for markets + settlement ticks
-- Zero-copy distribution plus backpressure-aware relays for regional clusters and global routing
+```json
+{
+  "mcpServers": {
+    "eventindex": { "command": "eventindex-mcp", "args": [] }
+  }
+}
+```
 
-### Packaging & Build
+**VS Code** (`.vscode/mcp.json`)
 
-- Single Rust binary with orchestrator + module loader; sidecars are disallowed to maintain a strict internal boundary.
-- Feature flags (e.g., `cargo build --features="mm,oracle,router,data"`) tailor deployments for venues, makers, or enterprise-only hedging stacks.
-- Blue/green rollouts rely on deterministic versioned binaries and Rkyv snapshot compatibility testing.
+```json
+{
+  "servers": {
+    "eventindex": { "type": "stdio", "command": "eventindex-mcp", "args": [] }
+  }
+}
+```
 
-## Contract Surfaces
+Use the absolute path from `which eventindex-mcp` if a GUI client does not
+inherit your shell `PATH`. Registry manifest: [`mcp/server.json`](mcp/server.json)
+(`io.github.esploro-group/eventindex`). More in [`mcp/README.md`](mcp/README.md).
 
-Initial focus spans twelve admissible surfaces; eight are selected per launch program:
+## Integrations
 
-- **Macro:** CPI deviation buckets, Core PCE deviation, NFP surprise, FOMC rate corridors
-- **Regulatory:** FDA approval windows, FAA disruption windows, EPA ruling windows, SEC effective-date windows
-- **Infrastructure/Weather:** NOAA severe-event thresholds, ISO energy outage hours, port congestion duration, semiconductor facility delay windows
+| Integration | For | Where | Verified by |
+|---|---|---|---|
+| **MCP server** | Claude Code, Claude Desktop, Cursor, VS Code, any MCP client | [`crates/mcp-server`](crates/mcp-server), [`mcp/`](mcp) | Rust protocol tests over an in-memory transport |
+| **Python SDK** (`eventindex-client`) | Treasury analysts, notebooks, internal tools | [`sdk/python`](sdk/python) | pytest against a live `eventindex-api` process |
+| **DuckDB / Parquet export** | FP&A and risk analytics, BI tools | [`eventindex_client.export`](sdk/python/src/eventindex_client/export.py), Rust [`data-engine`](crates/data-engine) | pytest; `examples/python/treasury_report.py` |
+| **OpenAPI 3.1 spec** | Client generation in any language, API gateways | [`openapi/eventindex.openapi.yaml`](openapi/eventindex.openapi.yaml) | Contract test: spec paths == router paths |
+| **LangChain / LangGraph** | Agent builders | [`examples/mcp/langchain_agent.py`](examples/mcp/langchain_agent.py) | Smoke run: tool loading and a direct tool call |
+| **OpenAI Agents SDK** | Agent builders | [`examples/mcp/openai_agents.py`](examples/mcp/openai_agents.py) | Smoke run: tool listing and a direct tool call |
+| **Container images** | Deployment | [`Dockerfile`](Dockerfile): `ghcr.io/esploro-group/eventindex`, `ghcr.io/esploro-group/eventindex-mcp` | Built and pushed by CI on `main` |
 
-Each surface offers edge strike resolution nodes plus interval claims so hedgers can measure partial deviations (e.g., CPI surprise bands or FAA downtime ladders).
+```python
+from eventindex_client import EventIndexClient
+from eventindex_client.export import to_duckdb
 
-## Compliance & Governance
+client = EventIndexClient("http://127.0.0.1:8080")
+con = to_duckdb(client)   # tables: surfaces, market_snapshots, positions, exposures
+con.sql("SELECT priority, sum(estimated_impact * probability) AS expected FROM exposures GROUP BY 1").show()
+```
 
-- **Event Qualification Committee:** enterprise risk officer, venue compliance, and an external arbitrator approve each surface
-- **Resolution Standards:** documented sources, timestamp hierarchy, and fallback rules prior to listing
-- **MNPI & Conflicts:** signed attestations from hedgers; policy graph enforces jurisdictional and role-based access, auto-rejecting prohibited categories (sports, crime, war, juvenile, entertainment)
-- **Geofencing:** hard blocks for unlicensed retail regions (UK/EU/CA/AU/SG retail); approval routing ensures only venue-approved venues interact with external liquidity providers
+<p align="center">
+  <img src="docs/assets/screenshots/duckdb.png" width="820" alt="examples/python/treasury_report.py pulling HEDGE-PHARMA-001 from eventindex-api into DuckDB and Parquet" />
+</p>
 
-See `docs/compliance.md` for deeper process maps.
+## Architecture
 
-## Security & Audit
+```mermaid
+flowchart LR
+    subgraph Clients
+        T[Treasury / CRO terminal]
+        A[AI agents<br/>Claude, Cursor, VS Code,<br/>LangChain, OpenAI Agents]
+        P[Python SDK<br/>DuckDB / Parquet]
+    end
 
-- Ed25519 keypairs per market domain and oracle feed.
-- Rkyv snapshot signing plus tamper-proof audit logs guard regulator replay needs.
-- Policy-managed secrets; hardware-backed key storage is recommended for venues and MM gateways.
-- Compliance router hot-reloads wasm policies without restarts to apply new rulebooks instantly.
+    T -- REST --> API[eventindex-api<br/>api-gateway]
+    P -- REST --> API
+    A -- MCP stdio --> MCP[eventindex-mcp]
 
-## Venue + Market-Making Envelope
+    API --> PS[Portfolio service<br/>CRR, exposures]
+    API --> AN[analytics]
+    MCP --> PS
+    MCP --> CR[compliance-router]
+    MCP --> FPA[fpa Monte Carlo]
 
-- Quote bands and inventory bounds keep market makers aligned with spread and exposure limits
-- Maker rebates reward tight quoting; spoofing and wash-trade detectors monitor the ladder
-- Liquidity analytics track probabilistic price envelopes and Brier drift to identify stale books
+    subgraph Core["eventindex orchestrator (feature-flagged modules over NNG)"]
+        ME[market-engine]
+        CR
+        OR[oracle + disputes]
+        AU[audit ledger]
+        DE[data-engine]
+        RP[reporting]
+    end
 
-## Roadmap Snapshot
+    EQC[eqc workflow] --> CR
+    ME --> VG[venue-gateway<br/>simulated adapters]
+    OR --> AU
+    ME --> AU
+    DE --> PQ[(Parquet / DuckDB)]
+    RP --> PG[(Postgres)]
+    ME --> SL[(sled)]
+```
 
-- **Q1:** Matching engine, compliance router, audit ledger, async-nng mesh, sled hot state, Parquet exports.
-- **Q2:** Oracle aggregator, dispute ladder, compliance rulebook v1, liquidity API + MM scripting (Lua/WASM).
-- **Q3:** Enterprise forecasting app layer, data terminals, implied curve visualizations, RWA insurance integrations.
-- **Q4:** Broker/API GTM, two enterprise lighthouse pilots, MM capital program (3–4 shops).
-See `docs/roadmap.md` for expanded detail.
+Storage tiers: sled for hot state (orders, positions, audit), rkyv snapshots
+for deterministic replay, Parquet for cold archives queried through embedded
+DuckDB. See [`docs/architecture.md`](docs/architecture.md) and the
+[architecture docs](https://docs.esploro.group/eventindex/architecture/overview/).
 
-## Directory
+## Configuration
 
-- `docs/architecture.md` – component breakdown, data flow, and deployment guidance
-- `docs/compliance.md` – governance, MNPI, jurisdictional rules
-- `docs/contracts.md` – templates, resolution triggers, hedging examples
-- `docs/product.md` – positioning, personas, CFO terminal, language guidelines
-- `docs/roadmap.md` – quarterized delivery plan
+| Binary | Flags / environment | Notes |
+|---|---|---|
+| `eventindex-api` | `--host` / `API_HOST` (default `127.0.0.1`), `--port` / `API_PORT` (default `8080`), `RUST_LOG` | Serves the REST API on the demo dataset |
+| `eventindex-mcp` | `--config` / `EVENTINDEX_CONFIG`, `--list-tools`, `RUST_LOG` (logs go to stderr) | `--config` merges `[modules.compliance_router].blocked_taxonomies` into the policy |
+| `eventindex` | `--config` (default `eventindex.toml`), `--features` (comma-separated modules), `--log-level` | Orchestrator; modules must also be compiled in with Cargo features |
 
-## Next Steps
+[`eventindex.toml`](eventindex.toml) holds the orchestrator configuration
+(messaging endpoints, storage paths, module settings) and
+[`.env.example`](.env.example) documents the environment variables used by
+deployments. Orchestrator modules are opt-in at compile time:
 
-1. Freeze the first eight surfaces per enterprise pilot (see `docs/contracts.md`).
-2. Confirm whether each pilot routes internally only or also lists on the venue on day one.
-3. Choose the lead CFO metric (Budget Variance from Regulatory Delay, Macro Print Shock Absorption, or Compliance Timeline Volatility) for terminal launch (reference `docs/product.md`).
+```sh
+cargo build -p eventindex-core --features market-engine,compliance-router,oracle,audit
+```
+
+See the [configuration guide](https://docs.esploro.group/eventindex/getting-started/configuration/).
+
+## Positioning
+
+EventIndex is built for **bona fide hedgers**: enterprises transferring
+timing and event risk that already sits in their budget. It is not a
+betting or prediction product, and the defaults enforce that:
+
+- **Forbidden surfaces.** Sports, entertainment, gaming, elections and
+  celebrity taxonomies are blocked in the default policy graph; deployments
+  can add more (for example crime, mass-casualty, lottery, youth) through
+  `[modules.compliance_router].blocked_taxonomies`.
+- **Admissible surfaces** are dated, documented events with a resolution
+  standard: FDA and EPA decision windows, FAA certification and disruption
+  windows, CPI/PCE/NFP prints, FOMC corridors, NOAA thresholds, ISO grid
+  outage hours, port congestion.
+- **Language.** "Timing-risk transfer", "approval window deviation" and
+  "calendar-risk reduction", not odds or wagers.
+
+The design notes behind this are in [`docs/product.md`](docs/product.md),
+[`docs/compliance.md`](docs/compliance.md),
+[`docs/contracts.md`](docs/contracts.md) and
+[`docs/eqc-workflow.md`](docs/eqc-workflow.md).
+
+## Development
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+cargo build --bin eventindex-api --bin eventindex-mcp
+(cd sdk/python && uv run --extra dev pytest)          # starts a real eventindex-api
+uv run --no-project --with mcp python examples/mcp/smoke.py
+```
+
+DuckDB and Lua are compiled from source, so the first build needs a C/C++
+toolchain and `cmake` and takes several minutes. Layout:
+
+```text
+crates/          Rust workspace (one crate per module, plus mcp-server)
+sdk/python/      eventindex-client (typed REST client, DuckDB/Parquet export)
+openapi/         OpenAPI 3.1 spec for the terminal API
+mcp/             MCP registry manifest and client setup
+examples/        MCP (LangChain, OpenAI Agents, MCP SDK) and Python examples
+docs/            Design notes: product, compliance, contracts, EQC, architecture
+documentation/   MkDocs site published at docs.esploro.group/eventindex
+```
+
+## Documentation
+
+Full documentation: **[docs.esploro.group/eventindex](https://docs.esploro.group/eventindex/)**
+(source in [`documentation/`](documentation), built with MkDocs Material).
+
+<p align="center">
+  <img src="docs/assets/screenshots/docs-site.png" width="720" alt="The EventIndex documentation site, MCP server page, built locally with mkdocs" />
+</p>
+
+## Contributing and security
+
+Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first and
+follow the [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities
+privately to **hello@esploro.group**, as described in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[MIT](LICENSE).
+
+## Part of Esploro
+
+EventIndex is built by [Esploro](https://www.esploro.group): evidence-first
+investment research and open-source finance tooling.
+
+| Project | What it is |
+|---|---|
+| [sigc](https://github.com/esploro-group/sigc) | The quant's compiler: write an alpha idea in a small signal language, then backtest it and run it in production on the same Rust runtime. |
+| [closegate](https://github.com/esploro-group/closegate) | The policy chokepoint for finance AI agents: policy-as-code, segregation of duties, human-in-the-loop approval and a tamper-evident audit log, with an MCP server. |
+| [bondfoundry](https://github.com/esploro-group/bondfoundry) | An AI assistant for the buy-side fixed-income desk, and a reference implementation of the FINOS AI Governance Framework v2.0. |
+| [autoxgb](https://github.com/esploro-group/autoxgb) | AutoML for financial tabular data built around XGBoost: walk-forward validation, credit and fraud templates, SHAP explanations and model cards. |
