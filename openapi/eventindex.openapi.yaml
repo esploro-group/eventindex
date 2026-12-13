@@ -1,0 +1,678 @@
+openapi: 3.1.0
+info:
+  title: EventIndex terminal API
+  version: 0.1.0
+  summary: CFO/CRO terminal REST API for event-risk hedging.
+  description: |
+    REST API served by `eventindex-api` (crate `api-gateway`).
+
+    The reference server runs on an in-memory demo dataset. Order endpoints
+    acknowledge requests but do not route to any venue. All successful
+    responses are wrapped in `{ "success": true, "data": ..., "timestamp": ... }`;
+    errors are `{ "success": false, "error": "...", "timestamp": ... }` and
+    currently use HTTP 404 for every handler-level error.
+  license:
+    name: MIT
+    identifier: MIT
+  contact:
+    name: Esploro
+    email: hello@esploro.group
+    url: https://github.com/esploro-group/eventindex
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local `eventindex-api`
+tags:
+  - name: health
+  - name: portfolio
+  - name: orders
+  - name: surfaces
+  - name: analytics
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      operationId: healthCheck
+      summary: Liveness check
+      responses:
+        "200":
+          description: Server is up
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version, uptime_seconds]
+                properties:
+                  status: { type: string, example: healthy }
+                  version: { type: string, example: 0.1.0 }
+                  uptime_seconds: { type: integer }
+
+  /api/v1/hedgers:
+    get:
+      tags: [portfolio]
+      operationId: listHedgers
+      summary: List hedger portfolio ids
+      responses:
+        "200":
+          description: Hedger ids
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeStringList"
+
+  /api/v1/portfolio/{hedger_id}:
+    parameters: [{ $ref: "#/components/parameters/HedgerId" }]
+    get:
+      tags: [portfolio]
+      operationId: getPortfolio
+      summary: Full portfolio view
+      responses:
+        "200":
+          description: Portfolio view
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data: { $ref: "#/components/schemas/PortfolioView" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/portfolio/{hedger_id}/summary:
+    parameters: [{ $ref: "#/components/parameters/HedgerId" }]
+    get:
+      tags: [portfolio]
+      operationId: getPortfolioSummary
+      summary: Compact portfolio summary
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data: { $ref: "#/components/schemas/PortfolioSummary" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/portfolio/{hedger_id}/crr:
+    parameters: [{ $ref: "#/components/parameters/HedgerId" }]
+    get:
+      tags: [portfolio]
+      operationId: getCrrMetrics
+      summary: Calendar-risk reduction (CRR) dashboard
+      responses:
+        "200":
+          description: CRR dashboard
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data: { $ref: "#/components/schemas/CRRDashboard" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/portfolio/{hedger_id}/positions:
+    parameters: [{ $ref: "#/components/parameters/HedgerId" }]
+    get:
+      tags: [portfolio]
+      operationId: getPositions
+      summary: Surface positions
+      responses:
+        "200":
+          description: Positions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/SurfacePosition" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/portfolio/{hedger_id}/exposures:
+    parameters: [{ $ref: "#/components/parameters/HedgerId" }]
+    get:
+      tags: [portfolio]
+      operationId: getExposures
+      summary: Unhedged exposures
+      responses:
+        "200":
+          description: Exposures
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/UnhedgedExposure" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/portfolio/{hedger_id}/routing:
+    parameters: [{ $ref: "#/components/parameters/HedgerId" }]
+    get:
+      tags: [portfolio]
+      operationId: getRoutingControls
+      summary: Venue routing controls and limits
+      responses:
+        "200":
+          description: Routing controls
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data: { $ref: "#/components/schemas/RoutingControls" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/portfolio/{hedger_id}/timeline:
+    parameters: [{ $ref: "#/components/parameters/HedgerId" }]
+    get:
+      tags: [portfolio]
+      operationId: getTimeline
+      summary: Upcoming risk timeline events
+      responses:
+        "200":
+          description: Timeline
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/TimelineEvent" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/portfolio/{hedger_id}/orders:
+    parameters: [{ $ref: "#/components/parameters/HedgerId" }]
+    post:
+      tags: [orders]
+      operationId: submitOrder
+      summary: Submit an order ticket (acknowledged, not routed)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderRequest" }
+      responses:
+        "202":
+          description: Order accepted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data: { $ref: "#/components/schemas/OrderResponse" }
+    get:
+      tags: [orders]
+      operationId: getOrderHistory
+      summary: Order history (sample rows in the reference server)
+      parameters:
+        - { name: surface_id, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          description: Orders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data:
+                        type: array
+                        items: { type: object, additionalProperties: true }
+
+  /api/v1/portfolio/{hedger_id}/orders/{order_id}:
+    parameters:
+      - { $ref: "#/components/parameters/HedgerId" }
+      - { name: order_id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [orders]
+      operationId: cancelOrder
+      summary: Cancel an order
+      responses:
+        "200":
+          description: Cancellation acknowledged
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data: { $ref: "#/components/schemas/OrderResponse" }
+
+  /api/v1/surfaces:
+    get:
+      tags: [surfaces]
+      operationId: listSurfaces
+      summary: List event-risk surfaces
+      responses:
+        "200":
+          description: Surfaces
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Surface" }
+
+  /api/v1/surfaces/{surface_id}/market:
+    parameters: [{ $ref: "#/components/parameters/SurfaceId" }]
+    get:
+      tags: [surfaces]
+      operationId: getMarketData
+      summary: Market snapshot for a surface
+      responses:
+        "200":
+          description: Snapshot
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data: { $ref: "#/components/schemas/MarketDataSnapshot" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/prices/{surface_id}:
+    parameters:
+      - { $ref: "#/components/parameters/SurfaceId" }
+      - { $ref: "#/components/parameters/From" }
+      - { $ref: "#/components/parameters/To" }
+      - { $ref: "#/components/parameters/LookbackHours" }
+    get:
+      tags: [analytics]
+      operationId: getPriceHistory
+      summary: Price history
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/prices/{surface_id}/latest:
+    parameters: [{ $ref: "#/components/parameters/SurfaceId" }]
+    get:
+      tags: [analytics]
+      operationId: getLatestPrice
+      summary: Latest price observation
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/prices/{surface_id}/ohlcv:
+    parameters:
+      - { $ref: "#/components/parameters/SurfaceId" }
+      - { $ref: "#/components/parameters/From" }
+      - { $ref: "#/components/parameters/To" }
+      - { $ref: "#/components/parameters/LookbackHours" }
+      - name: resolution
+        in: query
+        schema:
+          type: string
+          enum: [second, minute, 5min, 15min, hour, 4hour, day, week]
+          default: minute
+    get:
+      tags: [analytics]
+      operationId: getOhlcv
+      summary: OHLCV bars
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/prices/{surface_id}/twap:
+    parameters:
+      - { $ref: "#/components/parameters/SurfaceId" }
+      - { $ref: "#/components/parameters/From" }
+      - { $ref: "#/components/parameters/To" }
+      - { $ref: "#/components/parameters/LookbackHours" }
+    get:
+      tags: [analytics]
+      operationId: getTwap
+      summary: Time-weighted average price
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/prices/{surface_id}/vwap:
+    parameters:
+      - { $ref: "#/components/parameters/SurfaceId" }
+      - { $ref: "#/components/parameters/From" }
+      - { $ref: "#/components/parameters/To" }
+      - { $ref: "#/components/parameters/LookbackHours" }
+    get:
+      tags: [analytics]
+      operationId: getVwap
+      summary: Volume-weighted average price
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/prices/{surface_id}/volume-profile:
+    parameters:
+      - { $ref: "#/components/parameters/SurfaceId" }
+      - { $ref: "#/components/parameters/From" }
+      - { $ref: "#/components/parameters/To" }
+      - { $ref: "#/components/parameters/LookbackHours" }
+    get:
+      tags: [analytics]
+      operationId: getVolumeProfile
+      summary: Volume profile (20 buckets)
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/probability/{surface_id}:
+    parameters:
+      - { $ref: "#/components/parameters/SurfaceId" }
+      - { $ref: "#/components/parameters/ResolutionDate" }
+      - { $ref: "#/components/parameters/SurfaceType" }
+    get:
+      tags: [analytics]
+      operationId: getProbabilityCurve
+      summary: Implied probability curve
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/heatmap/{surface_id}:
+    parameters:
+      - { $ref: "#/components/parameters/SurfaceId" }
+      - { $ref: "#/components/parameters/ResolutionDate" }
+      - { $ref: "#/components/parameters/SurfaceType" }
+    get:
+      tags: [analytics]
+      operationId: getHeatmap
+      summary: Delta-of-delay heatmap
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/correlation:
+    parameters:
+      - name: surfaces
+        in: query
+        required: true
+        description: Comma-separated surface ids (at least two)
+        schema: { type: string }
+      - { $ref: "#/components/parameters/From" }
+      - { $ref: "#/components/parameters/To" }
+      - { $ref: "#/components/parameters/LookbackHours" }
+    get:
+      tags: [analytics]
+      operationId: getCorrelation
+      summary: Cross-surface correlation matrix
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/analytics/stats:
+    get:
+      tags: [analytics]
+      operationId: getAnalyticsStats
+      summary: Analytics store statistics
+      responses:
+        "200": { $ref: "#/components/responses/AnyData" }
+
+components:
+  parameters:
+    HedgerId:
+      name: hedger_id
+      in: path
+      required: true
+      schema: { type: string, example: HEDGE-PHARMA-001 }
+    SurfaceId:
+      name: surface_id
+      in: path
+      required: true
+      schema: { type: string, example: FDA-APPROVAL-XYZ-2025 }
+    From:
+      name: from
+      in: query
+      description: RFC 3339 start time
+      schema: { type: string, format: date-time }
+    To:
+      name: to
+      in: query
+      description: RFC 3339 end time (default now)
+      schema: { type: string, format: date-time }
+    LookbackHours:
+      name: lookback_hours
+      in: query
+      description: Used when `from` is absent (default 24)
+      schema: { type: integer }
+    ResolutionDate:
+      name: resolution_date
+      in: query
+      required: true
+      schema: { type: string, format: date-time }
+    SurfaceType:
+      name: surface_type
+      in: query
+      schema: { type: string, enum: [fda, clinical, earnings, economic, regulatory] }
+
+  responses:
+    Error:
+      description: Error envelope
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    AnyData:
+      description: Success envelope
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Envelope" }
+
+  schemas:
+    Envelope:
+      type: object
+      required: [success, timestamp]
+      properties:
+        success: { type: boolean }
+        data: {}
+        error: { type: string }
+        timestamp: { type: string, format: date-time }
+    EnvelopeStringList:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - properties:
+            data:
+              type: array
+              items: { type: string }
+    Error:
+      type: object
+      required: [success, error, timestamp]
+      properties:
+        success: { type: boolean, const: false }
+        error: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    SurfaceCategory:
+      type: string
+      enum: [Regulatory, Macro, Infrastructure, Commodity, Corporate, Technology]
+    PositionStatus:
+      type: string
+      enum: [Active, PendingResolution, Settled, Suspended]
+
+    Surface:
+      type: object
+      required: [surface_id, name, category, status]
+      properties:
+        surface_id: { type: string }
+        name: { type: string }
+        category: { $ref: "#/components/schemas/SurfaceCategory" }
+        status: { $ref: "#/components/schemas/PositionStatus" }
+        expected_resolution: { type: [string, "null"], format: date-time }
+
+    MarketDataSnapshot:
+      type: object
+      required: [surface_id, volume_24h, timestamp]
+      properties:
+        surface_id: { type: string }
+        best_bid: { type: [number, "null"] }
+        best_ask: { type: [number, "null"] }
+        last_price: { type: [number, "null"] }
+        volume_24h: { type: integer }
+        implied_probability: { type: [number, "null"] }
+        timestamp: { type: string, format: date-time }
+
+    SurfacePosition:
+      type: object
+      properties:
+        surface_id: { type: string }
+        surface_name: { type: string }
+        category: { $ref: "#/components/schemas/SurfaceCategory" }
+        net_position: { type: integer }
+        notional_value: { type: number }
+        average_price: { type: number }
+        current_price: { type: number }
+        unrealized_pnl: { type: number }
+        realized_pnl: { type: number }
+        hedge_ratio: { type: number }
+        status: { $ref: "#/components/schemas/PositionStatus" }
+        expected_resolution: { type: [string, "null"], format: date-time }
+
+    UnhedgedExposure:
+      type: object
+      properties:
+        exposure_id: { type: string }
+        description: { type: string }
+        category: { $ref: "#/components/schemas/SurfaceCategory" }
+        estimated_impact: { type: number }
+        probability: { type: number, minimum: 0, maximum: 1 }
+        risk_date: { type: [string, "null"], format: date-time }
+        recommended_surface: { type: [string, "null"] }
+        priority: { type: string, enum: [Critical, High, Medium, Low] }
+
+    TimelineEvent:
+      type: object
+      properties:
+        event_id: { type: string }
+        surface_id: { type: string }
+        name: { type: string }
+        expected_date: { type: string, format: date-time }
+        event_type:
+          type: string
+          enum: [RegulatoryDecision, MacroRelease, InfrastructureEvent, SurfaceResolution, PositionExpiration]
+        is_hedged: { type: boolean }
+        estimated_impact: { type: number }
+
+    CRRDashboard:
+      type: object
+      properties:
+        calendar_risk_reduction: { type: number }
+        budget_variance_protected: { type: number }
+        hedged_vs_unhedged:
+          type: object
+          properties:
+            unhedged_exposure: { type: number }
+            hedged_exposure: { type: number }
+            reduction_amount: { type: number }
+            reduction_pct: { type: number }
+            hedge_cost: { type: number }
+            net_benefit: { type: number }
+        surface_performance:
+          type: array
+          items: { type: object, additionalProperties: true }
+        risk_timeline:
+          type: array
+          items: { $ref: "#/components/schemas/TimelineEvent" }
+        crr_trend:
+          type: array
+          items: { type: object, additionalProperties: true }
+
+    RoutingControls:
+      type: object
+      properties:
+        venue_routing_enabled: { type: boolean }
+        max_order_notional: { type: number }
+        max_daily_notional: { type: number }
+        daily_notional_used: { type: number }
+        auto_hedge_config: { type: object, additionalProperties: true }
+        approved_venues:
+          type: array
+          items: { type: object, additionalProperties: true }
+
+    PortfolioView:
+      type: object
+      properties:
+        hedger_id: { type: string }
+        name: { type: string }
+        surfaces:
+          type: array
+          items: { $ref: "#/components/schemas/SurfacePosition" }
+        unhedged_exposures:
+          type: array
+          items: { $ref: "#/components/schemas/UnhedgedExposure" }
+        crr_metrics: { $ref: "#/components/schemas/CRRDashboard" }
+        routing_controls: { $ref: "#/components/schemas/RoutingControls" }
+        last_updated: { type: string, format: date-time }
+
+    PortfolioSummary:
+      type: object
+      required: [hedger_id, total_positions, total_notional, total_pnl, crr, unhedged_count, unhedged_value]
+      properties:
+        hedger_id: { type: string }
+        total_positions: { type: integer }
+        total_notional: { type: number }
+        total_pnl: { type: number }
+        crr: { type: number }
+        unhedged_count: { type: integer }
+        unhedged_value:
+          type: number
+          description: Sum of estimated_impact x probability over unhedged exposures
+
+    OrderRequest:
+      type: object
+      required: [surface_id, side, order_type, quantity, time_in_force, routing]
+      properties:
+        surface_id: { type: string }
+        side: { type: string, enum: [Buy, Sell] }
+        order_type:
+          oneOf:
+            - { type: string, enum: [Market, Limit] }
+            - type: object
+              required: [StopLimit]
+              properties:
+                StopLimit:
+                  type: object
+                  required: [stop_price]
+                  properties:
+                    stop_price: { type: number }
+        quantity: { type: integer, minimum: 1 }
+        price: { type: [number, "null"] }
+        time_in_force: { type: string, enum: [GTC, Day, IOC, FOK] }
+        routing:
+          oneOf:
+            - { type: string, enum: [InternalOnly, BestExecution] }
+            - type: object
+              required: [SpecificVenue]
+              properties:
+                SpecificVenue:
+                  type: object
+                  required: [venue_id]
+                  properties:
+                    venue_id: { type: string }
+
+    OrderResponse:
+      type: object
+      properties:
+        order_id: { type: string, format: uuid }
+        status: { type: string, enum: [Accepted, Filled, PartiallyFilled, Rejected, Cancelled] }
+        filled_quantity: { type: integer }
+        average_price: { type: [number, "null"] }
+        message: { type: [string, "null"] }
+        timestamp: { type: string, format: date-time }

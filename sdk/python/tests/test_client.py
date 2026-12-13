@@ -1,0 +1,54 @@
+import pytest
+
+from eventindex_client import EventIndexClient, EventIndexError
+
+HEDGER = "HEDGE-PHARMA-001"
+
+
+def test_health(client):
+    assert client.health()["status"] == "healthy"
+
+
+def test_surfaces_and_market(client):
+    surfaces = client.list_surfaces()
+    ids = {s.surface_id for s in surfaces}
+    assert "FDA-APPROVAL-XYZ-2025" in ids
+    snap = client.get_market("FDA-APPROVAL-XYZ-2025")
+    assert snap.best_bid == 0.62 and snap.best_ask == 0.65
+    assert snap.spread == pytest.approx(0.03)
+
+
+def test_portfolio(client):
+    assert client.list_hedgers() == [HEDGER]
+    summary = client.get_portfolio_summary(HEDGER)
+    assert summary.total_positions == 3
+    assert summary.unhedged_count == 2
+    assert summary.unhedged_value == pytest.approx(3_500_000.0)
+    positions = client.get_positions(HEDGER)
+    assert {p.surface_id for p in positions} == {
+        "FDA-APPROVAL-XYZ-2025",
+        "FED-RATE-MAR-2025",
+        "CPI-PRINT-Q1-2025",
+    }
+    exposures = client.get_exposures(HEDGER)
+    assert sum(e.expected_impact for e in exposures) == pytest.approx(summary.unhedged_value)
+    assert "crr_metrics" in client.get_portfolio(HEDGER)
+    assert client.get_routing_controls(HEDGER)["venue_routing_enabled"] is True
+
+
+def test_order_ack_and_cancel(client):
+    ack = client.submit_order(HEDGER, "FDA-APPROVAL-XYZ-2025", "Buy", 100, price=0.64)
+    assert ack.status == "Accepted"
+    cancelled = client.cancel_order(HEDGER, ack.order_id)
+    assert cancelled.status == "Cancelled"
+
+
+def test_not_found_raises(client):
+    with pytest.raises(EventIndexError) as e:
+        client.get_portfolio_summary("NOPE")
+    assert e.value.status == 404
+
+
+def test_unreachable_server():
+    with pytest.raises(EventIndexError):
+        EventIndexClient("http://127.0.0.1:9", timeout=0.5).health()
