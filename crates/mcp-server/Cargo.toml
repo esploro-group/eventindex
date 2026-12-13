@@ -1,0 +1,35 @@
+[package]
+name = "eventindex-mcp"
+description = "Model Context Protocol (MCP) server for EventIndex: event-risk surfaces, hedger portfolios, compliance pre-checks and hedge scenario simulation"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "eventindex-mcp"
+path = "src/main.rs"
+
+[dependencies]
+api-gateway = { path = "../api-gateway" }
+compliance-router = { path = "../compliance-router" }
+fpa = { path = "../fpa" }
+eventindex-shared = { path = "../shared" }
+
+rmcp = { version = "3.13", features = ["server", "macros", "transport-io"] }
+schemars = "1"
+
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+clap.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+rmcp = { version = "3.13", features = ["client", "server", "macros", "transport-io"] }

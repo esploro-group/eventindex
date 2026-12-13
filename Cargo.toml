@@ -21,6 +21,7 @@ members = [
     "crates/enterprise-pilots",
     "crates/broker-api",
     "crates/integration-tests",
+    "crates/mcp-server",
 ]
 
 [workspace.package]

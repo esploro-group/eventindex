@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.esploro-group/eventindex",
+  "title": "EventIndex",
+  "description": "Event-risk hedging for treasury teams: portfolios, compliance pre-checks, hedge simulation.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/esploro-group/eventindex",
+    "source": "github",
+    "subfolder": "crates/mcp-server"
+  },
+  "websiteUrl": "https://docs.esploro.group/eventindex/",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/esploro-group/eventindex-mcp:0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "RUST_LOG",
+          "description": "Log filter for stderr logging (e.g. warn, info, debug).",
+          "isRequired": false,
+          "default": "warn"
+        }
+      ]
+    }
+  ]
+}
