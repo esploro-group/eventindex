@@ -153,13 +153,13 @@ docker run -d \
   -e RUST_LOG=debug \
   -e MARKET_ENGINE_TICK_SIZE=0.001 \
   -e COMPLIANCE_POSITION_LIMIT=500000 \
-  ghcr.io/skelf-research/eventindex:latest
+  ghcr.io/esploro-group/eventindex:latest
 ```
 
 Or use an env file:
 
 ```bash
-docker run -d --env-file .env ghcr.io/skelf-research/eventindex:latest
+docker run -d --env-file .env ghcr.io/esploro-group/eventindex:latest
 ```
 
 ## Configuration Precedence

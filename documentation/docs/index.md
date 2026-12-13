@@ -1,18 +1,36 @@
 # EventIndex
 
-A high-performance event contract trading platform for prediction markets and event-driven derivatives.
+Event-risk hedging infrastructure for treasury and risk teams, in Rust.
 
 ---
 
 ## What is EventIndex?
 
-EventIndex is a modular, production-grade trading platform designed for event contracts - financial instruments that settle based on the outcome of real-world events. Built in Rust for maximum performance and reliability, it provides:
+EventIndex helps a CFO or CRO measure and hedge event-driven budget risk:
+dated regulatory decisions, macro prints and infrastructure outages that can
+move the plan. It is a Cargo workspace of focused crates plus three binaries:
 
-- **Sub-millisecond order matching** with a lock-free order book
-- **Oracle-based resolution** with dispute mechanisms
-- **Market maker integration** via Lua/WASM scripting
-- **Comprehensive analytics** including probability surfaces and heatmaps
-- **Enterprise compliance** with position limits and audit trails
+- **`eventindex-api`**: the terminal REST API (portfolio, CRR dashboard,
+  unhedged exposures, routing controls, analytics).
+- **`eventindex-mcp`**: an MCP server so AI agents can query portfolios, run
+  pre-trade compliance checks and simulate hedges.
+- **`eventindex`**: the orchestrator that loads feature-flagged modules.
+
+Capabilities include an order book with price-time matching, a compliance
+router (blocked taxonomies, jurisdiction and retail rules, position limits,
+MNPI attestation), an Event Qualification Committee workflow, oracle
+resolution with a dispute ladder, an Ed25519-signed audit ledger, FP&A Monte
+Carlo, and Parquet/DuckDB analytics.
+
+!!! warning "Status: pre-1.0"
+    The terminal API and MCP server run on an in-memory demo dataset. Venue
+    connectivity is simulated. Nothing here sends orders to a real venue or
+    has been reviewed by a regulator.
+
+EventIndex is built for bona fide hedgers transferring timing risk that
+already sits in their budget. It is not a betting or prediction product;
+sports, entertainment, gaming, elections and celebrity surfaces are blocked
+by the default compliance policy.
 
 ## Quick Links
 
@@ -22,9 +40,9 @@ EventIndex is a modular, production-grade trading platform designed for event co
 
     ---
 
-    Install EventIndex and run your first trade in under 5 minutes
+    Run the terminal API and connect an agent over MCP
 
-    [:octicons-arrow-right-24: Installation](getting-started/installation.md)
+    [:octicons-arrow-right-24: Quickstart](getting-started/quickstart.md)
 
 -   :material-api:{ .lg .middle } **API Reference**
 
@@ -65,7 +83,7 @@ High-performance order matching with support for:
 
 ### Oracle System
 
-Decentralized resolution with built-in dispute mechanisms:
+Oracle resolution with built-in dispute mechanisms:
 
 - Multi-source data aggregation with confidence scoring
 - Dispute windows with escalation to panel review
@@ -74,10 +92,9 @@ Decentralized resolution with built-in dispute mechanisms:
 
 ### Liquidity Management
 
-Market maker tools for professional trading:
+Market-maker tooling for venue liquidity:
 
 - Lua scripting for custom quoting logic
-- WASM module support for high-performance strategies
 - Quote bands and validation rules
 - Real-time inventory monitoring
 

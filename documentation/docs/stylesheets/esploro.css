@@ -1,0 +1,18 @@
+/* Esploro palette: ink #14324f, gold #b79b52, paper #fbfaf7 */
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: #14324f;
+  --md-primary-fg-color--light: #2a4c6e;
+  --md-primary-fg-color--dark: #0d2338;
+  --md-primary-bg-color: #fbfaf7;
+}
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: #b79b52;
+  --md-accent-fg-color--transparent: rgba(183, 155, 82, 0.1);
+}
+[data-md-color-scheme="default"] {
+  --md-default-bg-color: #fbfaf7;
+  --md-typeset-a-color: #14324f;
+}
+[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
+  --md-typeset-a-color: #d4bd7d;
+}

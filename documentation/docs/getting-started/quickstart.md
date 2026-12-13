@@ -1,192 +1,70 @@
 # Quickstart
 
-Get up and running with EventIndex in 5 minutes.
+Run the terminal API and the MCP server locally, against the bundled demo
+dataset. Everything below was run against the current `main`.
 
-## Step 1: Start the Server
+!!! note "Demo dataset"
+    `eventindex-api` and `eventindex-mcp` start with one hedger
+    (`HEDGE-PHARMA-001`), five surfaces and three market snapshots held in
+    memory. Order endpoints acknowledge tickets but do not route them to any
+    venue.
 
-=== "Docker"
-
-    ```bash
-    docker run -d --name eventindex -p 8080:8080 ghcr.io/skelf-research/eventindex:latest
-    ```
-
-=== "Binary"
-
-    ```bash
-    eventindex --config config.toml
-    ```
-
-=== "From Source"
-
-    ```bash
-    cargo run --release -- --config config.toml
-    ```
-
-Verify it's running:
+## 1. Build
 
 ```bash
-curl http://localhost:8080/health
+git clone https://github.com/esploro-group/eventindex
+cd eventindex
+cargo build --bin eventindex-api --bin eventindex-mcp
 ```
 
-## Step 2: List Available Surfaces
+The first build compiles DuckDB and Lua from source and takes several minutes.
 
-A **surface** represents a tradeable event contract (e.g., "Will temperature exceed 30C on July 4th?").
+## 2. Start the terminal API
 
 ```bash
-curl http://localhost:8080/api/v1/surfaces
+./target/debug/eventindex-api --port 8080
 ```
-
-Response:
-
-```json
-{
-  "surfaces": [
-    {
-      "id": "temp-nyc-july",
-      "name": "NYC Temperature July 2024",
-      "status": "active",
-      "intervals": [
-        {"lower": 0, "upper": 20},
-        {"lower": 20, "upper": 25},
-        {"lower": 25, "upper": 30},
-        {"lower": 30, "upper": 100}
-      ]
-    }
-  ]
-}
-```
-
-## Step 3: View Market Data
-
-Get the current order book for a surface:
 
 ```bash
-curl http://localhost:8080/api/v1/surfaces/temp-nyc-july/market
+curl -s localhost:8080/health
+# {"status":"healthy","version":"0.1.0","uptime_seconds":0}
 ```
 
-Response:
-
-```json
-{
-  "surface_id": "temp-nyc-july",
-  "timestamp": "2024-07-01T12:00:00Z",
-  "intervals": [
-    {
-      "lower": 25,
-      "upper": 30,
-      "best_bid": 0.45,
-      "best_ask": 0.48,
-      "bid_quantity": 100,
-      "ask_quantity": 150
-    }
-  ]
-}
-```
-
-## Step 4: Submit an Order
-
-Place a limit order to buy contracts for the 25-30 interval:
+## 3. Query a hedger's book
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/portfolio/hedger-001/orders \
-  -H "Content-Type: application/json" \
-  -d '{
-    "surface_id": "temp-nyc-july",
-    "side": "buy",
-    "order_type": "limit",
-    "price": 0.46,
-    "quantity": 50,
-    "interval": {"lower": 25, "upper": 30},
-    "time_in_force": "gtc"
-  }'
+curl -s localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/summary
+curl -s localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/exposures
+curl -s localhost:8080/api/v1/surfaces
+curl -s localhost:8080/api/v1/surfaces/FDA-APPROVAL-XYZ-2025/market
 ```
 
-Response:
+The full route list is in [REST API](../api/rest-api.md) and
+[`openapi/eventindex.openapi.yaml`](../integrations/openapi.md).
 
-```json
-{
-  "order_id": "ord-abc123",
-  "status": "open",
-  "filled_quantity": 0,
-  "remaining_quantity": 50,
-  "created_at": "2024-07-01T12:00:01Z"
-}
-```
-
-## Step 5: Check Your Position
-
-View your current positions:
+## 4. Connect an agent over MCP
 
 ```bash
-curl http://localhost:8080/api/v1/portfolio/hedger-001/positions
+claude mcp add eventindex -- "$PWD/target/debug/eventindex-mcp"
 ```
 
-Response:
+Then ask, for example: *"Which of HEDGE-PHARMA-001's unhedged exposures has the
+largest probability-weighted impact, and would a US tier-1 buy of 1,000
+contracts on FDA-APPROVAL-XYZ-2025 pass pre-trade compliance?"*
 
-```json
-{
-  "hedger_id": "hedger-001",
-  "positions": [
-    {
-      "surface_id": "temp-nyc-july",
-      "interval": {"lower": 25, "upper": 30},
-      "quantity": 50,
-      "avg_entry_price": 0.46,
-      "current_price": 0.47,
-      "unrealized_pnl": 0.50
-    }
-  ]
-}
-```
+Other clients (Claude Desktop, Cursor, VS Code) are covered in
+[MCP server](../integrations/mcp.md).
 
-## Step 6: Cancel an Order
-
-Cancel an open order:
+## 5. Pull the book into DuckDB (optional)
 
 ```bash
-curl -X DELETE http://localhost:8080/api/v1/portfolio/hedger-001/orders/ord-abc123
+uv run --with ./sdk/python --with duckdb examples/python/treasury_report.py
 ```
 
-## What's Next?
-
-You've just completed your first EventIndex trading session! Here's what to explore next:
-
-| Topic | Description |
-|-------|-------------|
-| [Configuration](configuration.md) | Customize environment variables and settings |
-| [REST API](../api/rest-api.md) | Complete API reference |
-| [Market Engine](../features/market-engine.md) | Understand order matching mechanics |
-| [Analytics](../features/analytics.md) | Explore probability surfaces and heatmaps |
-
-## Common Operations
-
-### View Order History
+## Docker
 
 ```bash
-curl http://localhost:8080/api/v1/portfolio/hedger-001/orders
+docker run -p 8080:8080 ghcr.io/esploro-group/eventindex:latest
 ```
 
-### Get Portfolio Summary
-
-```bash
-curl http://localhost:8080/api/v1/portfolio/hedger-001/summary
-```
-
-### View Risk Metrics (CRR)
-
-```bash
-curl http://localhost:8080/api/v1/portfolio/hedger-001/crr
-```
-
-### Get Analytics
-
-```bash
-# Probability curve
-curl http://localhost:8080/api/v1/analytics/probability/temp-nyc-july
-
-# Trading heatmap
-curl http://localhost:8080/api/v1/analytics/heatmap/temp-nyc-july
-
-# VWAP
-curl http://localhost:8080/api/v1/analytics/prices/temp-nyc-july/vwap
-```
+Images are published by CI from `main`; see [Installation](installation.md).

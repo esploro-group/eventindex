@@ -6,7 +6,7 @@ Thank you for your interest in contributing to EventIndex!
 
 ### Prerequisites
 
-- Rust 1.82 or later
+- Rust 1.88 or later
 - Git
 - Docker (for integration tests)
 
@@ -376,7 +376,7 @@ We use semantic versioning (SemVer):
 
 - **Questions**: Open a GitHub Discussion
 - **Bugs**: Open a GitHub Issue
-- **Security**: Email security@eventindex.io
+- **Security**: Email hello@esploro.group (see SECURITY.md)
 
 ## Code of Conduct
 

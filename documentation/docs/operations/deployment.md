@@ -20,7 +20,7 @@ version: '3.8'
 
 services:
   eventindex:
-    image: ghcr.io/skelf-research/eventindex:latest
+    image: ghcr.io/esploro-group/eventindex:latest
     container_name: eventindex
     ports:
       - "8080:8080"   # API
@@ -51,7 +51,7 @@ version: '3.8'
 
 services:
   eventindex:
-    image: ghcr.io/skelf-research/eventindex:latest
+    image: ghcr.io/esploro-group/eventindex:latest
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,7 +85,7 @@ version: '3.8'
 
 services:
   eventindex:
-    image: ghcr.io/skelf-research/eventindex:v1.0.0
+    image: ghcr.io/esploro-group/eventindex:v1.0.0
     deploy:
       resources:
         limits:
@@ -192,7 +192,7 @@ spec:
     spec:
       containers:
         - name: eventindex
-          image: ghcr.io/skelf-research/eventindex:v1.0.0
+          image: ghcr.io/esploro-group/eventindex:v1.0.0
           ports:
             - containerPort: 8080
               name: http
@@ -268,10 +268,10 @@ metadata:
 spec:
   tls:
     - hosts:
-        - api.eventindex.io
+        - eventindex.example.com
       secretName: eventindex-tls
   rules:
-    - host: api.eventindex.io
+    - host: eventindex.example.com
       http:
         paths:
           - path: /
@@ -417,7 +417,7 @@ sudo cp config.toml /var/lib/eventindex/config/
 ```ini
 # /etc/systemd/system/eventindex.service
 [Unit]
-Description=EventIndex Trading Platform
+Description=EventIndex
 After=network.target
 
 [Service]
@@ -540,7 +540,7 @@ sudo ufw enable
 ```bash
 # Update image
 kubectl set image deployment/eventindex \
-  eventindex=ghcr.io/skelf-research/eventindex:v1.1.0 \
+  eventindex=ghcr.io/esploro-group/eventindex:v1.1.0 \
   -n eventindex
 
 # Monitor rollout

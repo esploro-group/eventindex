@@ -1,7 +1,7 @@
-site_name: EventIndex Documentation
-site_description: High-performance event contract trading platform
-site_author: EventIndex Team
-site_url: https://docs.eventindex.io
+site_name: EventIndex
+site_description: Enterprise event-risk hedging infrastructure for treasury and risk teams
+site_author: Esploro
+site_url: https://docs.esploro.group/eventindex/
 
 repo_name: esploro-group/eventindex
 repo_url: https://github.com/esploro-group/eventindex
@@ -10,14 +10,14 @@ theme:
   name: material
   palette:
     - scheme: default
-      primary: indigo
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - scheme: slate
-      primary: indigo
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
@@ -31,6 +31,8 @@ theme:
     - search.highlight
     - content.code.copy
     - content.code.annotate
+  logo: assets/esploro-logo.svg
+  favicon: assets/esploro-logo.svg
   icon:
     repo: fontawesome/brands/github
 
@@ -40,6 +42,10 @@ nav:
     - Installation: getting-started/installation.md
     - Quickstart: getting-started/quickstart.md
     - Configuration: getting-started/configuration.md
+  - Integrations:
+    - MCP server: integrations/mcp.md
+    - Python SDK & DuckDB: integrations/python.md
+    - OpenAPI: integrations/openapi.md
   - Architecture:
     - Overview: architecture/overview.md
     - Modules: architecture/modules.md
@@ -116,3 +122,6 @@ extra:
     - icon: fontawesome/brands/github
       link: https://github.com/esploro-group/eventindex
   generator: false
+
+extra_css:
+  - stylesheets/esploro.css

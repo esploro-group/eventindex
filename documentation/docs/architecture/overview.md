@@ -119,7 +119,7 @@ Built on Tokio for scalable async I/O:
 
 | Layer | Technology | Purpose |
 |-------|------------|---------|
-| Language | Rust 1.82+ | Performance, safety |
+| Language | Rust 1.88+ | Performance, safety |
 | Async Runtime | Tokio | Async I/O |
 | Web Framework | Axum | HTTP/WebSocket API |
 | Messaging | NNG (nanomsg-next-gen) | Inter-module communication |

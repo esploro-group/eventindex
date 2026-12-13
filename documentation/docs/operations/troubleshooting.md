@@ -429,7 +429,7 @@ Before reporting issues, gather:
 ### Support Channels
 
 - **GitHub Issues**: [github.com/esploro-group/eventindex/issues](https://github.com/esploro-group/eventindex/issues)
-- **Documentation**: [docs.eventindex.io](https://docs.eventindex.io)
+- **Documentation**: [docs.esploro.group/eventindex](https://docs.esploro.group/eventindex/)
 
 ### Debug Mode
 

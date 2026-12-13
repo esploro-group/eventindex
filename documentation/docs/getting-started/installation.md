@@ -9,7 +9,7 @@ Before installing EventIndex, ensure you have:
 - **Linux** (Ubuntu 20.04+ or Debian 11+ recommended)
 - **4 GB RAM** minimum (16 GB recommended for production)
 - **10 GB disk space** minimum
-- **Docker** (for containerized deployment) or **Rust 1.82+** (for building from source)
+- **Docker** (for containerized deployment) or **Rust 1.88+** (for building from source)
 
 ## Docker Installation (Recommended)
 
@@ -17,7 +17,7 @@ The fastest way to get started is using Docker:
 
 ```bash
 # Pull the latest image
-docker pull ghcr.io/skelf-research/eventindex:latest
+docker pull ghcr.io/esploro-group/eventindex:latest
 
 # Run with default configuration
 docker run -d \
@@ -25,7 +25,7 @@ docker run -d \
   -p 8080:8080 \
   -p 9090:9090 \
   -v eventindex-data:/app/data \
-  ghcr.io/skelf-research/eventindex:latest
+  ghcr.io/esploro-group/eventindex:latest
 ```
 
 ### Docker Compose
@@ -37,7 +37,7 @@ version: '3.8'
 
 services:
   eventindex:
-    image: ghcr.io/skelf-research/eventindex:latest
+    image: ghcr.io/esploro-group/eventindex:latest
     container_name: eventindex
     ports:
       - "8080:8080"   # API Gateway
@@ -85,7 +85,9 @@ cd eventindex
 # Build release binary
 cargo build --release
 
-# The binary is at target/release/eventindex
+# Binaries: target/release/eventindex (orchestrator),
+#           target/release/eventindex-api (terminal REST API),
+#           target/release/eventindex-mcp (MCP server)
 ```
 
 ### Install System Dependencies
@@ -103,25 +105,12 @@ sudo apt-get install -y \
 
 ## Binary Installation
 
-Download pre-built binaries from the [releases page](https://github.com/esploro-group/eventindex/releases):
-
-```bash
-# Download the latest release
-curl -LO https://github.com/esploro-group/eventindex/releases/latest/download/eventindex-linux-amd64.tar.gz
-
-# Extract
-tar -xzf eventindex-linux-amd64.tar.gz
-
-# Move to PATH
-sudo mv eventindex /usr/local/bin/
-
-# Verify installation
-eventindex --version
-```
+Pre-built release binaries are not published yet. Build from source as above,
+or use the container images that CI publishes from `main`.
 
 ## Verify Installation
 
-After installation, verify EventIndex is running correctly:
+Start the terminal API (`eventindex-api`, or the default Docker command) and check it responds:
 
 ```bash
 # Check health endpoint
@@ -134,12 +123,12 @@ Expected response:
 {
   "status": "healthy",
   "version": "0.1.0",
-  "uptime_secs": 42
+  "uptime_seconds": 0
 }
 ```
 
 ## Next Steps
 
-- [Quickstart Guide](quickstart.md) - Run your first trade
+- [Quickstart Guide](quickstart.md) - Query a portfolio and connect an agent over MCP
 - [Configuration Reference](configuration.md) - Customize your deployment
 - [Architecture Overview](../architecture/overview.md) - Understand the system
