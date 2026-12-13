@@ -304,7 +304,7 @@ mod tests {
     #[tokio::test]
     async fn test_pipeline_workflow() {
         let analytics = Analytics::new();
-        let mut pipeline = analytics.create_memory_pipeline();
+        let pipeline = analytics.create_memory_pipeline();
 
         // Register surface
         let metadata = SurfaceMetadata {

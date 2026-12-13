@@ -30,7 +30,7 @@ impl MarketKey {
             },
             OrderType::EdgeStrike { strike } => MarketKey::EdgeStrike {
                 threshold_cents: (strike.threshold * 100.0) as i64,
-                direction: strike.direction.clone(),
+                direction: strike.direction,
             },
             OrderType::Market | OrderType::Limit => MarketKey::Standard,
         }
@@ -86,10 +86,7 @@ impl HalfBook {
 
     pub fn add_order(&mut self, order: Order) {
         let price = order.price.unwrap_or(0);
-        self.levels
-            .entry(price)
-            .or_insert_with(PriceLevel::new)
-            .add(order);
+        self.levels.entry(price).or_default().add(order);
     }
 
     pub fn remove_order(&mut self, order_id: &OrderId) -> Option<Order> {
@@ -115,7 +112,7 @@ impl HalfBook {
         if ascending {
             self.levels.keys().next().copied()
         } else {
-            self.levels.keys().rev().next().copied()
+            self.levels.keys().next_back().copied()
         }
     }
 
@@ -229,10 +226,10 @@ impl OrderBook {
         // Also maintain legacy flat structure for backward compatibility
         match order.side {
             OrderSide::Buy => {
-                self.bids.entry(price).or_insert_with(Vec::new).push(order);
+                self.bids.entry(price).or_default().push(order);
             }
             OrderSide::Sell => {
-                self.asks.entry(price).or_insert_with(Vec::new).push(order);
+                self.asks.entry(price).or_default().push(order);
             }
         }
     }
@@ -240,7 +237,7 @@ impl OrderBook {
     /// Remove an order by ID (searches all markets)
     pub fn remove_order(&mut self, order_id: &OrderId) -> Option<Order> {
         // Search in segmented markets
-        for (_, market) in self.markets.iter_mut() {
+        for market in self.markets.values_mut() {
             if let Some(order) = market.remove_order(order_id) {
                 // Also remove from legacy structure
                 self.remove_from_legacy(order_id);
@@ -266,7 +263,7 @@ impl OrderBook {
         }
 
         // Search asks
-        for (_price, orders) in self.asks.iter_mut() {
+        for orders in self.asks.values_mut() {
             if let Some(pos) = orders.iter().position(|o| o.id == *order_id) {
                 let order = orders.remove(pos);
                 return Some(order);
@@ -340,7 +337,7 @@ impl OrderBook {
                 .map(|o| o.quantity)
                 .sum(),
             market_count: self.markets.len(),
-            best_bid: self.bids.keys().rev().next().copied(),
+            best_bid: self.bids.keys().next_back().copied(),
             best_ask: self.asks.keys().next().copied(),
         }
     }

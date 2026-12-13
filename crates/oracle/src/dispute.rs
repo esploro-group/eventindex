@@ -275,8 +275,8 @@ impl DisputeProcess {
             "system:oracle".to_string(),
             signer,
             Some(format!(
-                "Automated resolution via {} with {}/{} sources agreeing",
-                format!("{:?}", aggregation.aggregation_method),
+                "Automated resolution via {:?} with {}/{} sources agreeing",
+                aggregation.aggregation_method,
                 aggregation.agreeing_sources,
                 aggregation.source_count
             )),

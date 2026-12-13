@@ -148,13 +148,13 @@ impl QuoteValidator {
             }
 
             // Check price ranges
-            if bid < 0.0 || bid > 1.0 {
+            if !(0.0..=1.0).contains(&bid) {
                 errors.push(QuoteValidationError::InvalidPrice {
                     price: bid,
                     reason: "Bid must be between 0 and 1".to_string(),
                 });
             }
-            if ask < 0.0 || ask > 1.0 {
+            if !(0.0..=1.0).contains(&ask) {
                 errors.push(QuoteValidationError::InvalidPrice {
                     price: ask,
                     reason: "Ask must be between 0 and 1".to_string(),
@@ -294,7 +294,7 @@ impl InventoryMonitor {
         let new_position = current_position + quantity;
 
         // Check per-interval limit
-        if new_position.unsigned_abs() as u64 > limits.max_per_interval {
+        if new_position.unsigned_abs() > limits.max_per_interval {
             return Err(QuoteValidationError::ExceedsInventoryLimits {
                 field: "per_interval_position".to_string(),
                 current: new_position as f64,
@@ -308,7 +308,7 @@ impl InventoryMonitor {
             .unwrap_or(0);
         let new_total = current_total + quantity;
 
-        if new_total.unsigned_abs() as u64 > limits.max_total_position {
+        if new_total.unsigned_abs() > limits.max_total_position {
             return Err(QuoteValidationError::ExceedsInventoryLimits {
                 field: "total_position".to_string(),
                 current: new_total as f64,
@@ -480,10 +480,7 @@ impl MarketSurveillance {
             time_to_cancel_ms: None,
         };
 
-        let history = self
-            .quote_history
-            .entry(maker_id.to_string())
-            .or_insert_with(VecDeque::new);
+        let history = self.quote_history.entry(maker_id.to_string()).or_default();
 
         history.push_back(record);
 
@@ -707,7 +704,7 @@ impl MarketSurveillance {
         }
 
         // Sort by severity (highest first)
-        all_alerts.sort_by(|a, b| b.severity.cmp(&a.severity));
+        all_alerts.sort_by_key(|a| std::cmp::Reverse(a.severity));
 
         all_alerts
     }

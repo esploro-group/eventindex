@@ -397,6 +397,7 @@ pub enum OrderResponseStatus {
 /// WebSocket message types
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data")]
+#[allow(clippy::large_enum_variant)]
 pub enum WebSocketMessage {
     /// Portfolio update
     PortfolioUpdate(PortfolioView),

@@ -43,7 +43,7 @@ fn bench_quote_validation(c: &mut Criterion) {
     let mut group = c.benchmark_group("quote_validation");
     group.throughput(Throughput::Elements(1));
 
-    let mut validator = QuoteValidator::new(QuoteBands::default());
+    let validator = QuoteValidator::new(QuoteBands::default());
 
     group.bench_function("validate_valid_quote", |b| {
         let quote = create_test_quote(0);
@@ -108,13 +108,13 @@ fn bench_validation_batch(c: &mut Criterion) {
     for batch_size in [10, 100, 1000].iter() {
         group.throughput(Throughput::Elements(*batch_size as u64));
 
-        let quotes: Vec<_> = (0..*batch_size).map(|i| create_test_quote(i)).collect();
+        let quotes: Vec<_> = (0..*batch_size).map(create_test_quote).collect();
 
         group.bench_with_input(
             BenchmarkId::new("validate_batch", batch_size),
             &quotes,
             |b, quotes| {
-                let mut validator = QuoteValidator::new(QuoteBands::default());
+                let validator = QuoteValidator::new(QuoteBands::default());
                 b.iter(|| {
                     for quote in quotes {
                         black_box(validator.validate_quote(quote, None));

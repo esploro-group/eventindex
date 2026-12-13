@@ -515,11 +515,11 @@ mod tests {
             let ask = quote.ask_price.unwrap();
             assert!(bid < ask, "Bid should be less than ask");
             assert!(
-                bid >= 0.01 && bid <= 0.99,
+                (0.01..=0.99).contains(&bid),
                 "Bid should be valid probability"
             );
             assert!(
-                ask >= 0.01 && ask <= 0.99,
+                (0.01..=0.99).contains(&ask),
                 "Ask should be valid probability"
             );
         }
@@ -578,7 +578,7 @@ mod tests {
         let quotes2 = engine.generate_quotes(&request2).unwrap();
 
         // With long position, ask quantity should be higher than bid
-        let q1 = &quotes1[0];
+        let _q1 = &quotes1[0];
         let q2 = &quotes2[0];
 
         // The skew should make bid lower and ask lower (to sell more)

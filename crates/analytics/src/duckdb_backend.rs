@@ -7,16 +7,20 @@
 mod implementation {
     use async_trait::async_trait;
     use chrono::{DateTime, Utc};
-    use duckdb::{params, Connection, Result as DuckResult};
+    use duckdb::{params, Connection};
     use std::sync::{Arc, Mutex};
     use uuid::Uuid;
 
     use crate::store::*;
     use crate::types::*;
 
-    /// DuckDB-based analytics store
+    /// DuckDB-based analytics store.
+    ///
+    /// Timestamps are stored as `TIMESTAMP` (UTC) and read back through
+    /// `strftime(..., '%Y-%m-%dT%H:%M:%S.%fZ')` so they parse as RFC 3339.
     pub struct DuckDBStore {
         conn: Arc<Mutex<Connection>>,
+        #[allow(dead_code)]
         db_path: Option<String>,
     }
 
@@ -227,7 +231,7 @@ mod implementation {
             let mut stmt = conn
                 .prepare(
                     r#"
-                    SELECT id, surface_id, timestamp, bid, ask, mid, trade_price, volume, source
+                    SELECT id, surface_id, strftime(timestamp, '%Y-%m-%dT%H:%M:%S.%fZ'), bid, ask, mid, trade_price, volume, source
                     FROM prices
                     WHERE surface_id = ? AND timestamp >= ? AND timestamp <= ?
                     ORDER BY timestamp
@@ -270,7 +274,7 @@ mod implementation {
             let mut stmt = conn
                 .prepare(
                     r#"
-                    SELECT id, surface_id, timestamp, bid, ask, mid, trade_price, volume, source
+                    SELECT id, surface_id, strftime(timestamp, '%Y-%m-%dT%H:%M:%S.%fZ'), bid, ask, mid, trade_price, volume, source
                     FROM prices
                     WHERE surface_id = ?
                     ORDER BY timestamp DESC
@@ -343,7 +347,7 @@ mod implementation {
             let mut stmt = conn
                 .prepare(
                     r#"
-                    SELECT id, surface_id, timestamp, resolution_date, days_to_resolution,
+                    SELECT id, surface_id, strftime(timestamp, '%Y-%m-%dT%H:%M:%S.%fZ'), strftime(resolution_date, '%Y-%m-%dT%H:%M:%S.%fZ'), days_to_resolution,
                            implied_probability, curve_points_json, confidence_lower, confidence_upper, method
                     FROM probability_curves
                     WHERE surface_id = ? AND timestamp >= ? AND timestamp <= ?
@@ -442,7 +446,7 @@ mod implementation {
             let mut stmt = conn
                 .prepare(
                     r#"
-                    SELECT id, surface_id, timestamp, resolution_date, cells_json, max_delta, min_delta, avg_delta
+                    SELECT id, surface_id, strftime(timestamp, '%Y-%m-%dT%H:%M:%S.%fZ'), strftime(resolution_date, '%Y-%m-%dT%H:%M:%S.%fZ'), cells_json, max_delta, min_delta, avg_delta
                     FROM heatmaps
                     WHERE surface_id = ? AND timestamp >= ? AND timestamp <= ?
                     ORDER BY timestamp
@@ -510,7 +514,7 @@ mod implementation {
             let query = format!(
                 r#"
                 SELECT
-                    time_bucket(INTERVAL '{}', timestamp) as bucket,
+                    strftime(time_bucket(INTERVAL '{}', timestamp), '%Y-%m-%dT%H:%M:%S.%fZ') as bucket,
                     FIRST(mid) as open,
                     MAX(mid) as high,
                     MIN(mid) as low,
@@ -583,8 +587,7 @@ mod implementation {
             let bucket_size = (max_price - min_price) / bucket_count as f64;
 
             // Get volume by bucket
-            let query = format!(
-                r#"
+            let query = r#"
                 SELECT
                     FLOOR((mid - ?) / ?) as bucket_idx,
                     SUM(COALESCE(volume, 0)) as volume
@@ -593,7 +596,7 @@ mod implementation {
                 GROUP BY bucket_idx
                 ORDER BY bucket_idx
                 "#
-            );
+            .to_string();
 
             let mut stmt = conn
                 .prepare(&query)
@@ -674,24 +677,28 @@ mod implementation {
             from: DateTime<Utc>,
             to: DateTime<Utc>,
         ) -> AnalyticsResult<f64> {
-            let conn = self.conn.lock().unwrap();
-            let mut stmt = conn
-                .prepare(
-                    r#"
-                    SELECT SUM(mid * volume) / NULLIF(SUM(volume), 0)
-                    FROM prices
-                    WHERE surface_id = ? AND timestamp >= ? AND timestamp <= ? AND volume IS NOT NULL
-                    "#,
-                )
-                .map_err(|e| AnalyticsError::Query(e.to_string()))?;
+            // Release the connection lock before any `.await` so the future stays `Send`.
+            let result: Option<f64> = {
+                let conn = self.conn.lock().unwrap();
+                let mut stmt = conn
+                    .prepare(
+                        r#"
+                        SELECT SUM(mid * volume) / NULLIF(SUM(volume), 0)
+                        FROM prices
+                        WHERE surface_id = ? AND timestamp >= ? AND timestamp <= ? AND volume IS NOT NULL
+                        "#,
+                    )
+                    .map_err(|e| AnalyticsError::Query(e.to_string()))?;
 
-            let result: Option<f64> = stmt
-                .query_row(
-                    params![surface_id, from.to_rfc3339(), to.to_rfc3339()],
-                    |row| row.get(0),
-                )
-                .ok()
-                .flatten();
+                let result: Option<f64> = stmt
+                    .query_row(
+                        params![surface_id, from.to_rfc3339(), to.to_rfc3339()],
+                        |row| row.get(0),
+                    )
+                    .ok()
+                    .flatten();
+                result
+            };
 
             match result {
                 Some(vwap) => Ok(vwap),
@@ -794,7 +801,9 @@ mod implementation {
             let price_count: i64 = stmt.query_row([], |row| row.get(0)).unwrap_or(0);
 
             let mut stmt = conn
-                .prepare("SELECT MIN(timestamp), MAX(timestamp) FROM prices")
+                .prepare(
+                    "SELECT strftime(MIN(timestamp), '%Y-%m-%dT%H:%M:%S.%fZ'), strftime(MAX(timestamp), '%Y-%m-%dT%H:%M:%S.%fZ') FROM prices",
+                )
                 .map_err(|e| AnalyticsError::Query(e.to_string()))?;
             let (oldest, newest): (Option<String>, Option<String>) = stmt
                 .query_row([], |row| Ok((row.get(0)?, row.get(1)?)))

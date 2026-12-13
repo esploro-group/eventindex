@@ -302,7 +302,7 @@ impl EQCStorage {
         }
 
         // Sort by timestamp
-        events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        events.sort_by_key(|a| a.timestamp);
 
         Ok(events)
     }

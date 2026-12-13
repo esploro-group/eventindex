@@ -119,7 +119,7 @@ impl SnapshotManager {
             sequence_number: snapshot.header.sequence_number,
             created_at: Utc::now().timestamp(),
             size_bytes: bytes.len() as u64,
-            hash: hex::encode(&hash),
+            hash: hex::encode(hash),
             description: desc,
         };
 
@@ -433,9 +433,10 @@ mod tests {
     use super::*;
 
     fn create_test_snapshot(seq: u64) -> SystemSnapshot {
-        let mut snapshot = SystemSnapshot::default();
-        snapshot.header =
-            SnapshotHeader::new(seq, format!("Test snapshot {}", seq), "test".to_string());
+        let mut snapshot = SystemSnapshot {
+            header: SnapshotHeader::new(seq, format!("Test snapshot {}", seq), "test".to_string()),
+            ..Default::default()
+        };
 
         // Add some test data
         snapshot.market_engine.sequence_number = seq;

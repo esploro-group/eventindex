@@ -162,7 +162,7 @@ impl AuditLedger {
         let value = bincode::serialize(event)?;
 
         // Store event
-        self.events.insert(&key, value)?;
+        self.events.insert(key, value)?;
 
         // Update actor index
         let actor_key = format!("{}:{:016x}", event.actor, event.sequence);
@@ -184,7 +184,7 @@ impl AuditLedger {
     /// Get an event by sequence number
     pub fn get(&self, sequence: SequenceNumber) -> Result<Option<AuditEvent>> {
         let key = Self::sequence_key(sequence);
-        match self.events.get(&key)? {
+        match self.events.get(key)? {
             Some(bytes) => {
                 let event: AuditEvent = bincode::deserialize(&bytes)?;
                 Ok(Some(event))

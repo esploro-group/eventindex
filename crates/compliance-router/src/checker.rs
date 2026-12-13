@@ -431,7 +431,7 @@ impl ComplianceChecker {
             .get(&context.surface.id)
             .copied()
             .unwrap_or(0)
-            .abs() as u64;
+            .unsigned_abs();
 
         // Calculate new position
         let new_quantity = context.order.quantity;
@@ -520,7 +520,7 @@ impl ComplianceChecker {
             .get(&context.surface.id)
             .copied()
             .unwrap_or(0)
-            .abs() as u64;
+            .unsigned_abs();
 
         let threshold = (limits.max_position_per_surface as f64 * 0.8) as u64;
         if current_position + context.order.quantity > threshold {

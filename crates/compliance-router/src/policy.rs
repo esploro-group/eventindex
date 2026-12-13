@@ -62,7 +62,7 @@ impl PolicyGraph {
     }
 
     fn initialize_default_jurisdictions(&mut self) {
-        // UK - Retail prohibited for prediction markets
+        // UK - Retail prohibited for event contracts
         self.jurisdiction_rules.insert(
             "GB".to_string(),
             JurisdictionPolicy {

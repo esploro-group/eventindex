@@ -262,13 +262,11 @@ impl MMCapitalProgram {
         let rebate = self.rebate_engine.process_fill(fill.clone()).await?;
 
         // Check for limit breaches
-        if position_check.has_breach() {
-            if self.config.compliance_enforcement {
-                warn!(
-                    mm_id = %fill.mm_id,
-                    "Position limit breach detected, MM may be suspended"
-                );
-            }
+        if position_check.has_breach() && self.config.compliance_enforcement {
+            warn!(
+                mm_id = %fill.mm_id,
+                "Position limit breach detected, MM may be suspended"
+            );
         }
 
         Ok(FillResult {

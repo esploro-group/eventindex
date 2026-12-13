@@ -242,7 +242,7 @@ impl SignerRegistry {
     pub fn add_source_key(&mut self, source_id: &str, public_key: Vec<u8>) {
         self.allowed_keys
             .entry(source_id.to_string())
-            .or_insert_with(Vec::new)
+            .or_default()
             .push(public_key);
     }
 

@@ -642,7 +642,7 @@ impl DataFeedFactory {
 
     /// Create an EventIndex client
     pub fn create_eventindex(api_key: Option<&str>) -> EventIndexClient {
-        let client = EventIndexClient::new("https://api.eventindex.io");
+        let client = EventIndexClient::new("http://127.0.0.1:8080");
         if let Some(key) = api_key {
             client.with_api_key(key)
         } else {
@@ -698,7 +698,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_eventindex_client() {
-        let client = EventIndexClient::new("https://api.eventindex.io");
+        let client = EventIndexClient::new("http://127.0.0.1:8080");
 
         let data = client.fetch_current("FDA-DRUG-001").await.unwrap();
         assert!(data.get("surface_id").is_some());

@@ -539,7 +539,7 @@ mod tests {
         let samples: Vec<f64> = (0..1000)
             .map(|_| engine.sample_distribution(&uniform, &mut rng))
             .collect();
-        assert!(samples.iter().all(|&x| x >= 0.0 && x <= 100.0));
+        assert!(samples.iter().all(|&x| (0.0..=100.0).contains(&x)));
 
         // Fixed distribution
         let fixed = Distribution::Fixed { value: 42.0 };

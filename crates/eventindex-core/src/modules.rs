@@ -113,9 +113,95 @@ impl ModuleMessage {
     }
 }
 
+/// Adapts a crate-level [`eventindex_shared::Module`] (which takes `&mut self`)
+/// to the orchestrator's [`Module`] trait (which takes `&self`).
+#[allow(dead_code)]
+pub struct SharedModuleAdapter<M> {
+    name: String,
+    inner: tokio::sync::Mutex<M>,
+}
+
+#[allow(dead_code)]
+impl<M: eventindex_shared::Module + 'static> SharedModuleAdapter<M> {
+    pub fn new(inner: M) -> Self {
+        Self {
+            name: inner.name().to_string(),
+            inner: tokio::sync::Mutex::new(inner),
+        }
+    }
+
+    pub fn boxed(inner: M) -> Box<dyn Module> {
+        Box::new(Self::new(inner))
+    }
+}
+
+#[async_trait]
+impl<M: eventindex_shared::Module + 'static> Module for SharedModuleAdapter<M> {
+    async fn start(&self) -> Result<()> {
+        self.inner.lock().await.start().await
+    }
+
+    async fn stop(&self) -> Result<()> {
+        self.inner.lock().await.stop().await
+    }
+
+    async fn health_check(&self) -> Result<ModuleStatus> {
+        let status = self.inner.lock().await.health_check().await?;
+        Ok(if status.is_healthy {
+            ModuleStatus::Healthy
+        } else {
+            ModuleStatus::Unhealthy
+        })
+    }
+
+    async fn handle_message(&self, _message: ModuleMessage) -> Result<()> {
+        // Crate-level modules do not consume orchestrator messages yet.
+        Ok(())
+    }
+
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// Adapts the market engine's own lifecycle trait to the orchestrator's [`Module`].
+#[cfg(feature = "market-engine")]
+struct MarketEngineAdapter(market_engine::MarketEngineModule);
+
+#[cfg(feature = "market-engine")]
+#[async_trait]
+impl Module for MarketEngineAdapter {
+    async fn start(&self) -> Result<()> {
+        market_engine::EngineModule::start(&self.0).await
+    }
+
+    async fn stop(&self) -> Result<()> {
+        market_engine::EngineModule::stop(&self.0).await
+    }
+
+    async fn health_check(&self) -> Result<ModuleStatus> {
+        Ok(
+            match market_engine::EngineModule::health_check(&self.0).await? {
+                market_engine::EngineModuleStatus::Healthy => ModuleStatus::Healthy,
+                market_engine::EngineModuleStatus::Degraded => ModuleStatus::Degraded,
+                market_engine::EngineModuleStatus::Unhealthy => ModuleStatus::Unhealthy,
+            },
+        )
+    }
+
+    async fn handle_message(&self, _message: ModuleMessage) -> Result<()> {
+        Ok(())
+    }
+
+    fn name(&self) -> &str {
+        market_engine::EngineModule::name(&self.0)
+    }
+}
+
 /// Registry for creating module instances
 pub struct ModuleRegistry;
 
+#[allow(unused_variables)]
 impl ModuleRegistry {
     pub fn new() -> Self {
         Self
@@ -124,75 +210,79 @@ impl ModuleRegistry {
     #[cfg(feature = "market-engine")]
     pub async fn create_market_engine(
         &self,
-        config: Arc<Config>,
-        key_manager: Arc<KeyManager>,
+        config: std::sync::Arc<crate::config::Config>,
+        key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        use market_engine::MarketEngineModule;
-        Ok(Box::new(
-            MarketEngineModule::new(config, key_manager).await?,
-        ))
+        let engine_config = config
+            .modules
+            .market_engine
+            .as_ref()
+            .map(|c| market_engine::MarketEngineConfig {
+                tick_size: c.tick_size,
+                min_order_quantity: c.min_order_quantity,
+                max_order_quantity: c.max_order_quantity,
+                order_timeout_secs: c.order_timeout_secs,
+                matching_interval_ms: c.matching_interval_ms,
+            })
+            .unwrap_or_default();
+        let module = market_engine::MarketEngineModule::new(engine_config, key_manager).await?;
+        Ok(Box::new(MarketEngineAdapter(module)))
     }
 
     #[cfg(feature = "compliance-router")]
     pub async fn create_compliance_router(
         &self,
-        config: Arc<Config>,
-        key_manager: Arc<KeyManager>,
+        config: std::sync::Arc<crate::config::Config>,
+        key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        use compliance_router::ComplianceRouterModule;
-        Ok(Box::new(
-            ComplianceRouterModule::new(config, key_manager).await?,
+        Ok(SharedModuleAdapter::boxed(
+            compliance_router::ComplianceRouter::new(),
         ))
     }
 
     #[cfg(feature = "oracle")]
     pub async fn create_oracle(
         &self,
-        config: Arc<Config>,
-        key_manager: Arc<KeyManager>,
+        config: std::sync::Arc<crate::config::Config>,
+        key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        use oracle::OracleModule;
-        Ok(Box::new(OracleModule::new(config, key_manager).await?))
+        Ok(SharedModuleAdapter::boxed(oracle::Oracle::new()))
     }
 
     #[cfg(feature = "data-engine")]
     pub async fn create_data_engine(
         &self,
-        config: Arc<Config>,
-        key_manager: Arc<KeyManager>,
+        config: std::sync::Arc<crate::config::Config>,
+        key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        use data_engine::DataEngineModule;
-        Ok(Box::new(DataEngineModule::new(config, key_manager).await?))
+        Ok(SharedModuleAdapter::boxed(data_engine::DataEngine::new()))
     }
 
     #[cfg(feature = "api-gateway")]
     pub async fn create_api_gateway(
         &self,
-        config: Arc<Config>,
-        key_manager: Arc<KeyManager>,
+        config: std::sync::Arc<crate::config::Config>,
+        key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        use api_gateway::ApiGatewayModule;
-        Ok(Box::new(ApiGatewayModule::new(config, key_manager).await?))
+        Ok(SharedModuleAdapter::boxed(api_gateway::ApiGateway::new()))
     }
 
     #[cfg(feature = "audit")]
     pub async fn create_audit(
         &self,
-        config: Arc<Config>,
-        key_manager: Arc<KeyManager>,
+        config: std::sync::Arc<crate::config::Config>,
+        key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        use audit::AuditModule;
-        Ok(Box::new(AuditModule::new(config, key_manager).await?))
+        Ok(SharedModuleAdapter::boxed(audit::Audit::new()))
     }
 
     #[cfg(feature = "reporting")]
     pub async fn create_reporting(
         &self,
-        config: Arc<Config>,
-        key_manager: Arc<KeyManager>,
+        config: std::sync::Arc<crate::config::Config>,
+        key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        use reporting::ReportingModule;
-        Ok(Box::new(ReportingModule::new(config, key_manager).await?))
+        Ok(SharedModuleAdapter::boxed(reporting::ReportingModule::new()))
     }
 }
 

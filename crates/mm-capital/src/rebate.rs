@@ -16,6 +16,7 @@ pub struct RebateEngine {
     /// Rebate schedules by MM
     schedules: Arc<RwLock<HashMap<MMId, RebateSchedule>>>,
     /// Daily fill tracking
+    #[allow(clippy::type_complexity)]
     daily_fills: Arc<RwLock<HashMap<(MMId, NaiveDate), Vec<MMFill>>>>,
     /// Daily performance tracking
     daily_performance: Arc<RwLock<HashMap<(MMId, NaiveDate), DailyMetrics>>>,

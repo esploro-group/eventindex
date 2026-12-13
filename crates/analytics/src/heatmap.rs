@@ -38,16 +38,9 @@ impl Default for HeatmapConfig {
 }
 
 /// Delta-of-delay heatmap generator
+#[derive(Default)]
 pub struct HeatmapGenerator {
     config: HeatmapConfig,
-}
-
-impl Default for HeatmapGenerator {
-    fn default() -> Self {
-        Self {
-            config: HeatmapConfig::default(),
-        }
-    }
 }
 
 impl HeatmapGenerator {
@@ -340,7 +333,7 @@ impl HeatmapGenerator {
 }
 
 /// Surface types for delay modeling
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum SurfaceType {
     /// FDA drug approval
     FDAApproval,
@@ -353,13 +346,8 @@ pub enum SurfaceType {
     /// Regulatory decision
     Regulatory,
     /// Generic event
+    #[default]
     Generic,
-}
-
-impl Default for SurfaceType {
-    fn default() -> Self {
-        Self::Generic
-    }
 }
 
 /// Heatmap visualization helpers

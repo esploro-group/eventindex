@@ -89,6 +89,7 @@ pub struct MarketDataNormalizer {
     /// Raw venue quotes by surface_id -> venue_id -> quote
     venue_quotes: Arc<RwLock<HashMap<String, HashMap<VenueId, VenueQuote>>>>,
     /// Surface to venue instrument mappings
+    #[allow(clippy::type_complexity)]
     mappings: Arc<RwLock<HashMap<String, Vec<(VenueId, VenueInstrumentId)>>>>,
     /// Normalization configuration
     config: NormalizerConfig,

@@ -139,7 +139,7 @@ impl FeedAggregator {
         // Add to surface feeds
         self.feeds_by_surface
             .entry(feed.surface_id.clone())
-            .or_insert_with(Vec::new)
+            .or_default()
             .push(feed);
     }
 

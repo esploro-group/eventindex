@@ -99,7 +99,7 @@ impl Default for ExportConfig {
 }
 
 impl CompressionType {
-    fn to_parquet(&self) -> Compression {
+    fn to_parquet(self) -> Compression {
         match self {
             CompressionType::None => Compression::UNCOMPRESSED,
             CompressionType::Snappy => Compression::SNAPPY,

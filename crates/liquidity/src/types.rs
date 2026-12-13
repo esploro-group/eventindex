@@ -114,8 +114,8 @@ impl InventoryState {
 
     /// Check if within position limits
     pub fn within_limits(&self, limits: &InventoryLimits) -> bool {
-        let total_position =
-            self.total_interval_position().abs() as u64 + self.total_edge_position().abs() as u64;
+        let total_position = self.total_interval_position().unsigned_abs()
+            + self.total_edge_position().unsigned_abs();
 
         total_position <= limits.max_total_position
             && self.total_notional.abs() <= limits.max_notional

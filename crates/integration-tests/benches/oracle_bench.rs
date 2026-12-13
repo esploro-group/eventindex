@@ -24,7 +24,7 @@ fn create_test_feed(
             url: None,
         },
     )
-    .value(serde_json::json!(i % 2 == 0))
+    .value(serde_json::json!(i.is_multiple_of(2)))
     .confidence(0.8 + (i % 20) as f64 * 0.01)
     .build_with_signer(|data| signer.sign(data))
 }
@@ -185,9 +185,8 @@ fn bench_reliability_update(c: &mut Criterion) {
                 }
 
                 b.iter(|| {
-                    black_box(
-                        aggregator.update_source_reliability("SURFACE-1", &serde_json::json!(true)),
-                    )
+                    aggregator.update_source_reliability("SURFACE-1", &serde_json::json!(true));
+                    black_box(())
                 });
             },
         );

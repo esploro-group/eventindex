@@ -174,7 +174,7 @@ impl Module for Oracle {
 
         // Persist source scores before shutdown
         if let Some(ref storage) = self.storage {
-            for (_, score) in self.aggregator.all_source_scores() {
+            for score in self.aggregator.all_source_scores().values() {
                 storage.store_source_score(score)?;
             }
             storage.flush()?;

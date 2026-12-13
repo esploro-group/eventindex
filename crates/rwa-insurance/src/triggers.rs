@@ -217,7 +217,7 @@ impl TriggerEngine {
             .unwrap_or(0) as u8;
 
         let met = category >= condition.min_category
-            && condition.max_category.map_or(true, |max| category <= max);
+            && condition.max_category.is_none_or(|max| category <= max);
 
         Ok(ConditionResult {
             condition_id: "hurricane".to_string(),

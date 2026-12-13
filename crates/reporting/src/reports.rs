@@ -48,13 +48,13 @@ impl ReportGenerator {
             RETURNING id
             "#,
         )
-        .bind(&activity.id)
-        .bind(&activity.timestamp)
+        .bind(activity.id)
+        .bind(activity.timestamp)
         .bind(&activity.surface_id)
         .bind(&activity.hedger_id)
         .bind(&activity.activity_type)
         .bind(&activity.details)
-        .bind(&activity.resolved_at)
+        .bind(activity.resolved_at)
         .fetch_one(&self.pool)
         .await?;
 
@@ -209,13 +209,13 @@ impl ReportGenerator {
             RETURNING id
             "#,
         )
-        .bind(&pcr.id)
-        .bind(&pcr.report_date)
+        .bind(pcr.id)
+        .bind(pcr.report_date)
         .bind(&pcr.surface_id)
         .bind(&pcr.hedger_id)
-        .bind(&pcr.position_size)
-        .bind(&pcr.notional_value)
-        .bind(&pcr.percentage_of_surface)
+        .bind(pcr.position_size)
+        .bind(pcr.notional_value)
+        .bind(pcr.percentage_of_surface)
         .fetch_one(&self.pool)
         .await?;
 
@@ -301,13 +301,13 @@ impl ReportGenerator {
             RETURNING id
             "#,
         )
-        .bind(&ltr.id)
-        .bind(&ltr.report_date)
+        .bind(ltr.id)
+        .bind(ltr.report_date)
         .bind(&ltr.trader_id)
         .bind(&ltr.surfaces_traded)
-        .bind(&ltr.total_notional)
-        .bind(&ltr.largest_position)
-        .bind(&ltr.trade_count)
+        .bind(ltr.total_notional)
+        .bind(ltr.largest_position)
+        .bind(ltr.trade_count)
         .fetch_one(&self.pool)
         .await?;
 
@@ -376,11 +376,11 @@ impl ReportGenerator {
             RETURNING id
             "#,
         )
-        .bind(&metadata.id)
+        .bind(metadata.id)
         .bind(&metadata.report_type)
-        .bind(&metadata.report_date)
+        .bind(metadata.report_date)
         .bind(&metadata.status)
-        .bind(&metadata.records_count)
+        .bind(metadata.records_count)
         .fetch_one(&self.pool)
         .await?;
 

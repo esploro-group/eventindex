@@ -299,18 +299,16 @@ impl InventoryManager {
         }
 
         // Check if auto-hedge should trigger
-        if limits.auto_hedge_enabled {
-            if net_pct >= limits.auto_hedge_threshold_pct {
-                result.auto_hedge_triggered = true;
-                new_alerts.push(self.create_alert(
-                    mm_id,
-                    InventoryAlertType::AutoHedgeTriggered,
-                    format!("Auto-hedge triggered at {:.1}% of net limit", net_pct),
-                    AlertSeverity::Info,
-                    net_pct,
-                    limits.auto_hedge_threshold_pct,
-                ));
-            }
+        if limits.auto_hedge_enabled && net_pct >= limits.auto_hedge_threshold_pct {
+            result.auto_hedge_triggered = true;
+            new_alerts.push(self.create_alert(
+                mm_id,
+                InventoryAlertType::AutoHedgeTriggered,
+                format!("Auto-hedge triggered at {:.1}% of net limit", net_pct),
+                AlertSeverity::Info,
+                net_pct,
+                limits.auto_hedge_threshold_pct,
+            ));
         }
 
         // Store and dispatch alerts

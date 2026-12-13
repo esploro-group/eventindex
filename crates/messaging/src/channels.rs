@@ -448,7 +448,7 @@ mod tests {
             let server = RepServer::new("tcp://127.0.0.1:15555", ChannelConfig::default()).unwrap();
 
             // Receive request
-            let request: ControlMessage = server.recv().unwrap();
+            let _request: ControlMessage = server.recv().unwrap();
 
             // Send response
             let response = ControlMessage::HealthCheckResponse(HealthCheckResponse {

@@ -146,6 +146,7 @@ pub enum SurfaceRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum SurfaceResponse {
     List { surfaces: Vec<Surface> },
     Get { surface: Option<Surface> },

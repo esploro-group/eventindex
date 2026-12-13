@@ -118,6 +118,7 @@ pub struct SnapshotSurface {
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
 #[archive(check_bytes)]
 #[archive_attr(derive(Debug))]
+#[derive(Default)]
 pub struct MarketEngineSnapshot {
     /// All active orders
     pub orders: Vec<SnapshotOrder>,
@@ -238,18 +239,6 @@ impl SnapshotHeader {
 
     pub fn verify_version(&self) -> bool {
         self.version == SNAPSHOT_VERSION
-    }
-}
-
-impl Default for MarketEngineSnapshot {
-    fn default() -> Self {
-        Self {
-            orders: Vec::new(),
-            order_books: Vec::new(),
-            positions: Vec::new(),
-            recent_trades: Vec::new(),
-            sequence_number: 0,
-        }
     }
 }
 

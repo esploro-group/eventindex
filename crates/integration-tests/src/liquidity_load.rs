@@ -322,11 +322,10 @@ impl ConcurrentLoadSimulator {
             total_duration_ms: total_duration.as_millis() as u64,
             min_latency_us: min_latency.load(Ordering::Relaxed),
             max_latency_us: max_latency.load(Ordering::Relaxed),
-            avg_latency_us: if total_requests > 0 {
-                total_latency.load(Ordering::Relaxed) / total_requests
-            } else {
-                0
-            },
+            avg_latency_us: total_latency
+                .load(Ordering::Relaxed)
+                .checked_div(total_requests)
+                .unwrap_or(0),
             p50_latency_us: 0, // Not tracked in concurrent mode
             p95_latency_us: 0,
             p99_latency_us: 0,

@@ -139,7 +139,7 @@ impl OracleStorage {
         }
 
         // Sort by timestamp descending
-        feeds.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        feeds.sort_by_key(|f| std::cmp::Reverse(f.timestamp));
 
         Ok(feeds)
     }
@@ -477,8 +477,10 @@ mod tests {
 
     #[test]
     fn test_prune_old_feeds() {
-        let mut config = OracleStorageConfig::default();
-        config.max_feeds_per_surface = 3;
+        let config = OracleStorageConfig {
+            max_feeds_per_surface: 3,
+            ..Default::default()
+        };
 
         let db = sled::Config::new().temporary(true).open().unwrap();
         let storage = OracleStorage {

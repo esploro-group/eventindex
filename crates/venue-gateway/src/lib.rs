@@ -147,7 +147,7 @@ impl VenueGatewayModule {
         let adapters = self.adapters.read().await;
         let unavailable = Vec::<String>::new();
 
-        for (venue_id, _adapter) in adapters.iter() {
+        for venue_id in adapters.keys() {
             // Note: In production, we would call adapter.connect() here
             // For now, we just track the venue
             info!("Initializing venue connection: {}", venue_id);
@@ -172,7 +172,7 @@ impl VenueGatewayModule {
 
         // Disconnect from all venues
         let adapters = self.adapters.read().await;
-        for (venue_id, _adapter) in adapters.iter() {
+        for venue_id in adapters.keys() {
             // Note: In production, we would call adapter.disconnect() here
             info!("Disconnecting from venue: {}", venue_id);
         }

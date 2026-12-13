@@ -496,7 +496,7 @@ mod tests {
         // Probability should trend toward 0 or 1 over time
         let last_point = curve.curve_points.last().unwrap();
         assert!(
-            last_point.probability > 0.65 || last_point.probability < 0.65,
+            last_point.probability != 0.65,
             "Probability should change over time"
         );
     }

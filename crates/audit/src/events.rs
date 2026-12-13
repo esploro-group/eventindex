@@ -143,19 +143,14 @@ pub enum EventCategory {
 }
 
 /// Severity level of audit events
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum EventSeverity {
     Debug,
+    #[default]
     Info,
     Warning,
     Error,
     Critical,
-}
-
-impl Default for EventSeverity {
-    fn default() -> Self {
-        Self::Info
-    }
 }
 
 /// An audit event with full metadata

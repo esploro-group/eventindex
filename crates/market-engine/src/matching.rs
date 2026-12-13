@@ -387,8 +387,7 @@ impl MatchingEngine {
             .get(surface_id)?
             .bids
             .keys()
-            .rev()
-            .next()
+            .next_back()
             .copied()
     }
 

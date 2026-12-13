@@ -149,7 +149,7 @@ impl HedgeOptimizer {
             for i in 0..best_strategy.positions.len() {
                 // Try increasing position
                 let mut test_strategy = best_strategy.clone();
-                let step = (self.constraints.max_position_per_surface / 10).max(100) as i64;
+                let step = (self.constraints.max_position_per_surface / 10).max(100);
 
                 test_strategy.positions[i].target_size += step;
                 if self.is_feasible(&test_strategy, total_exposure) {
@@ -185,7 +185,7 @@ impl HedgeOptimizer {
 
             if !improved {
                 // Try finer adjustments
-                let fine_step = (self.constraints.max_position_per_surface / 50).max(10) as i64;
+                let fine_step = (self.constraints.max_position_per_surface / 50).max(10);
                 let mut fine_improved = false;
 
                 for i in 0..best_strategy.positions.len() {
