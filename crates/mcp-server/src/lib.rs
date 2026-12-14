@@ -216,11 +216,7 @@ where
     S: AsRef<str>,
 {
     let mut policy = PolicyGraph::new();
-    for t in extra_blocked {
-        policy
-            .blocked_taxonomies
-            .insert(t.as_ref().trim().to_lowercase());
-    }
+    policy.block_taxonomies(extra_blocked);
     policy
 }
 

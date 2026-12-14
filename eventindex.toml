@@ -36,8 +36,11 @@ matching_interval_ms = 100
 policy_refresh_interval_secs = 300
 wasm_module_timeout_ms = 1000
 max_wasm_memory_mb = 32
+# Added to the policy's default blocked set (sports, entertainment, gaming, elections, celebrity).
 blocked_taxonomies = ["sports", "entertainment", "crime", "assassination", "mass-casualty", "lottery", "youth"]
-blocked_jurisdictions = ["UK", "EU", "CA", "AU", "SG"]
+# Retail participation is blocked in these jurisdictions. ISO 3166-1 alpha-2
+# codes only (GB, not UK); EU expands to the EU member states in the policy.
+blocked_jurisdictions = ["GB", "EU", "CA", "AU", "SG"]
 
 [modules.oracle]
 aggregation_window_secs = 300

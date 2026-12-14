@@ -198,6 +198,22 @@ impl Module for MarketEngineAdapter {
     }
 }
 
+/// Build the compliance router with the policy defaults extended by
+/// `[modules.compliance_router]` from the configuration file.
+#[cfg(feature = "compliance-router")]
+pub fn build_compliance_router(
+    config: &crate::config::Config,
+) -> Result<compliance_router::ComplianceRouter> {
+    let mut policy = compliance_router::PolicyGraph::new();
+    if let Some(c) = &config.modules.compliance_router {
+        policy.block_taxonomies(&c.blocked_taxonomies);
+        policy
+            .block_retail_jurisdictions(&c.blocked_jurisdictions)
+            .map_err(|e| anyhow::anyhow!("[modules.compliance_router] {e}"))?;
+    }
+    Ok(compliance_router::ComplianceRouter::with_policy(policy))
+}
+
 /// Registry for creating module instances
 pub struct ModuleRegistry;
 
@@ -235,9 +251,9 @@ impl ModuleRegistry {
         config: std::sync::Arc<crate::config::Config>,
         key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        Ok(SharedModuleAdapter::boxed(
-            compliance_router::ComplianceRouter::new(),
-        ))
+        Ok(SharedModuleAdapter::boxed(build_compliance_router(
+            &config,
+        )?))
     }
 
     #[cfg(feature = "oracle")]
@@ -359,6 +375,45 @@ mod tests {
 
         assert_eq!(msg.source, "broadcaster");
         assert_eq!(msg.target, None);
+    }
+
+    #[cfg(feature = "compliance-router")]
+    #[test]
+    fn compliance_router_uses_configured_blocks() {
+        let mut config = crate::config::Config::default();
+        let c = config.modules.compliance_router.as_mut().unwrap();
+        c.blocked_taxonomies = vec!["Lottery".to_string(), "crime".to_string()];
+        c.blocked_jurisdictions = vec!["GB".to_string(), "NZ".to_string()];
+
+        let router = build_compliance_router(&config).unwrap();
+        // Configured taxonomies are blocked on top of the defaults.
+        assert!(!router.is_taxonomy_allowed("lottery"));
+        assert!(!router.is_taxonomy_allowed("crime"));
+        assert!(!router.is_taxonomy_allowed("sports"));
+        assert!(router.is_taxonomy_allowed("macro"));
+        // Configured jurisdictions block retail but keep institutional access.
+        assert!(!router.is_jurisdiction_allowed("NZ", true));
+        assert!(router.is_jurisdiction_allowed("NZ", false));
+        assert!(!router.is_jurisdiction_allowed("GB", true));
+
+        // Without the config entry, lottery is not blocked by the defaults.
+        config.modules.compliance_router = None;
+        let router = build_compliance_router(&config).unwrap();
+        assert!(router.is_taxonomy_allowed("lottery"));
+    }
+
+    #[cfg(feature = "compliance-router")]
+    #[test]
+    fn compliance_router_rejects_non_iso_jurisdictions() {
+        let mut config = crate::config::Config::default();
+        config
+            .modules
+            .compliance_router
+            .as_mut()
+            .unwrap()
+            .blocked_jurisdictions = vec!["UK".to_string()];
+        let err = build_compliance_router(&config).err().unwrap().to_string();
+        assert!(err.contains("GB"), "{err}");
     }
 
     #[tokio::test]

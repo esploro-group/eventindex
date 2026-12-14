@@ -14,7 +14,7 @@ pub use policy::*;
 ///
 /// Handles all compliance checks including:
 /// - Taxonomy blocking (sports, entertainment, etc.)
-/// - Jurisdiction-based geofencing (UK/EU/CA/AU/SG retail blocks)
+/// - Jurisdiction-based geofencing (GB/EU/CA/AU/SG retail blocks)
 /// - MNPI attestation workflow
 /// - Position limit enforcement
 /// - EQC surface approval validation

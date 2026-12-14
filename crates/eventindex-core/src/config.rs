@@ -76,7 +76,10 @@ pub struct ComplianceRouterConfig {
     pub policy_refresh_interval_secs: u64,
     pub wasm_module_timeout_ms: u64,
     pub max_wasm_memory_mb: u32,
+    /// Surface taxonomies blocked in addition to the policy defaults.
     pub blocked_taxonomies: Vec<String>,
+    /// ISO 3166-1 alpha-2 codes where retail participation is blocked.
+    /// `EU` is accepted as shorthand for the EU member states in the policy.
     pub blocked_jurisdictions: Vec<String>,
 }
 
@@ -188,7 +191,7 @@ impl Default for Config {
                         "youth".to_string(),
                     ],
                     blocked_jurisdictions: vec![
-                        "UK".to_string(),
+                        "GB".to_string(),
                         "EU".to_string(),
                         "CA".to_string(),
                         "AU".to_string(),
@@ -274,6 +277,12 @@ impl Config {
             return Err(anyhow!("Sled path cannot be empty"));
         }
 
+        if let Some(compliance) = &self.modules.compliance_router {
+            for code in &compliance.blocked_jurisdictions {
+                validate_jurisdiction_code(code)?;
+            }
+        }
+
         // Create necessary directories
         std::fs::create_dir_all(&self.storage.sled_path)?;
         std::fs::create_dir_all(&self.storage.parquet_export_path)?;
@@ -286,47 +295,82 @@ impl Config {
         tracing::info!("Configuration validation passed");
         Ok(())
     }
+}
 
-    /// Get configuration for a specific module
-    #[allow(dead_code)]
-    pub fn get_module_config<T>(&self, module_name: &str) -> Option<&T> {
-        match module_name {
-            "market-engine" => self
-                .modules
-                .market_engine
-                .as_ref()
-                .map(|c| unsafe { std::mem::transmute::<&MarketEngineConfig, &T>(c) }),
-            "compliance-router" => self
-                .modules
-                .compliance_router
-                .as_ref()
-                .map(|c| unsafe { std::mem::transmute::<&ComplianceRouterConfig, &T>(c) }),
-            "oracle" => self
-                .modules
-                .oracle
-                .as_ref()
-                .map(|c| unsafe { std::mem::transmute::<&OracleConfig, &T>(c) }),
-            "data-engine" => self
-                .modules
-                .data_engine
-                .as_ref()
-                .map(|c| unsafe { std::mem::transmute::<&DataEngineConfig, &T>(c) }),
-            "api-gateway" => self
-                .modules
-                .api_gateway
-                .as_ref()
-                .map(|c| unsafe { std::mem::transmute::<&ApiGatewayConfig, &T>(c) }),
-            "audit" => self
-                .modules
-                .audit
-                .as_ref()
-                .map(|c| unsafe { std::mem::transmute::<&AuditConfig, &T>(c) }),
-            "reporting" => self
-                .modules
-                .reporting
-                .as_ref()
-                .map(|c| unsafe { std::mem::transmute::<&ReportingConfig, &T>(c) }),
-            _ => None,
+/// Check that a configured jurisdiction is an ISO 3166-1 alpha-2 code.
+///
+/// `UK` is rejected with a pointer to `GB`; `EU` is allowed as a group code.
+fn validate_jurisdiction_code(code: &str) -> Result<()> {
+    let upper = code.trim().to_ascii_uppercase();
+    if upper == "UK" {
+        return Err(anyhow!(
+            "blocked_jurisdictions: 'UK' is not ISO 3166-1 alpha-2; use 'GB'"
+        ));
+    }
+    if upper.len() != 2 || !upper.bytes().all(|b| b.is_ascii_uppercase()) {
+        return Err(anyhow!(
+            "blocked_jurisdictions: '{}' is not an ISO 3166-1 alpha-2 code",
+            code
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_config(mut cfg: Config) -> (tempfile::TempDir, Config) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().to_string();
+        cfg.storage.sled_path = format!("{root}/sled");
+        cfg.storage.parquet_export_path = format!("{root}/exports");
+        cfg.crypto.keystore_path = format!("{root}/keys");
+        if let Some(r) = cfg.modules.reporting.as_mut() {
+            r.output_path = format!("{root}/reports");
         }
+        (dir, cfg)
+    }
+
+    #[test]
+    fn default_blocked_jurisdictions_are_iso_alpha2() {
+        let cfg = Config::default();
+        let codes = &cfg
+            .modules
+            .compliance_router
+            .as_ref()
+            .unwrap()
+            .blocked_jurisdictions;
+        assert!(codes.contains(&"GB".to_string()));
+        assert!(!codes.contains(&"UK".to_string()));
+        for code in codes {
+            validate_jurisdiction_code(code).unwrap();
+        }
+    }
+
+    #[test]
+    fn shipped_eventindex_toml_parses_and_uses_iso_codes() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../eventindex.toml");
+        let raw = std::fs::read_to_string(path).unwrap();
+        let cfg: Config = toml::from_str(&raw).unwrap();
+        let compliance = cfg.modules.compliance_router.as_ref().unwrap();
+        assert!(compliance.blocked_jurisdictions.contains(&"GB".to_string()));
+        for code in &compliance.blocked_jurisdictions {
+            validate_jurisdiction_code(code).unwrap();
+        }
+        let (_dir, cfg) = temp_config(cfg);
+        cfg.validate().unwrap();
+    }
+
+    #[test]
+    fn validate_rejects_uk_jurisdiction() {
+        let (_dir, mut cfg) = temp_config(Config::default());
+        cfg.modules
+            .compliance_router
+            .as_mut()
+            .unwrap()
+            .blocked_jurisdictions = vec!["UK".to_string()];
+        let err = cfg.validate().unwrap_err().to_string();
+        assert!(err.contains("GB"), "{err}");
     }
 }

@@ -8,6 +8,35 @@ pub type PolicyNodeId = String;
 /// Jurisdiction codes (ISO 3166-1 alpha-2)
 pub type JurisdictionCode = String;
 
+/// EU member states covered by the default policy. The group code `EU`
+/// (an ISO 3166-1 exceptionally reserved code) expands to this list wherever
+/// jurisdictions are configured.
+pub const EU_MEMBER_STATES: &[&str] = &[
+    "DE", "FR", "IT", "ES", "NL", "BE", "AT", "IE", "PT", "FI", "SE", "DK", "PL",
+];
+
+/// Normalise and validate a configured jurisdiction code.
+///
+/// Codes must be ISO 3166-1 alpha-2 (two ASCII letters, case-insensitive).
+/// `UK` is rejected because the ISO code for the United Kingdom is `GB`;
+/// silently accepting it would leave the intended jurisdiction unrestricted.
+/// `EU` is accepted and expands to [`EU_MEMBER_STATES`].
+pub fn expand_jurisdiction_code(code: &str) -> Result<Vec<JurisdictionCode>, String> {
+    let upper = code.trim().to_ascii_uppercase();
+    if upper == "UK" {
+        return Err("jurisdiction 'UK' is not ISO 3166-1 alpha-2; use 'GB'".to_string());
+    }
+    if upper.len() != 2 || !upper.bytes().all(|b| b.is_ascii_uppercase()) {
+        return Err(format!(
+            "jurisdiction '{code}' is not an ISO 3166-1 alpha-2 code"
+        ));
+    }
+    if upper == "EU" {
+        return Ok(EU_MEMBER_STATES.iter().map(|c| c.to_string()).collect());
+    }
+    Ok(vec![upper])
+}
+
 /// Policy graph containing all compliance rules
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PolicyGraph {
@@ -80,9 +109,7 @@ impl PolicyGraph {
         );
 
         // EU - Similar retail restrictions
-        for code in [
-            "DE", "FR", "IT", "ES", "NL", "BE", "AT", "IE", "PT", "FI", "SE", "DK", "PL",
-        ] {
+        for &code in EU_MEMBER_STATES {
             self.jurisdiction_rules.insert(
                 code.to_string(),
                 JurisdictionPolicy {
@@ -163,6 +190,54 @@ impl PolicyGraph {
     /// Check if a taxonomy is blocked
     pub fn is_taxonomy_blocked(&self, taxonomy: &str) -> bool {
         self.blocked_taxonomies.contains(&taxonomy.to_lowercase())
+    }
+
+    /// Add taxonomies to the hard-blocked set (case-insensitive).
+    pub fn block_taxonomies<I, S>(&mut self, taxonomies: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        for t in taxonomies {
+            let t = t.as_ref().trim().to_lowercase();
+            if !t.is_empty() {
+                self.blocked_taxonomies.insert(t);
+            }
+        }
+        self.updated_at = Utc::now();
+    }
+
+    /// Block retail participation in the given jurisdictions.
+    ///
+    /// Codes are validated with [`expand_jurisdiction_code`]. Jurisdictions
+    /// without an existing rule get one that allows institutional hedgers
+    /// only. Returns an error, leaving the policy unchanged, if any code is
+    /// invalid.
+    pub fn block_retail_jurisdictions<I, S>(&mut self, codes: I) -> Result<(), String>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let mut expanded = Vec::new();
+        for code in codes {
+            expanded.extend(expand_jurisdiction_code(code.as_ref())?);
+        }
+        for code in expanded {
+            self.jurisdiction_rules
+                .entry(code.clone())
+                .and_modify(|j| j.retail_allowed = false)
+                .or_insert_with(|| JurisdictionPolicy {
+                    name: code.clone(),
+                    code,
+                    retail_allowed: false,
+                    institutional_allowed: true,
+                    required_disclosures: Vec::new(),
+                    blocked_surfaces: HashSet::new(),
+                    max_position_multiplier: 1.0,
+                });
+        }
+        self.updated_at = Utc::now();
+        Ok(())
     }
 
     /// Get jurisdiction policy
@@ -402,6 +477,47 @@ impl Default for MNPIConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jurisdiction_codes_must_be_iso_alpha2() {
+        assert_eq!(expand_jurisdiction_code("gb").unwrap(), vec!["GB"]);
+        assert!(expand_jurisdiction_code("UK").unwrap_err().contains("GB"));
+        assert!(expand_jurisdiction_code("GBR").is_err());
+        assert!(expand_jurisdiction_code("G1").is_err());
+        assert_eq!(
+            expand_jurisdiction_code("EU").unwrap().len(),
+            EU_MEMBER_STATES.len()
+        );
+    }
+
+    #[test]
+    fn block_retail_jurisdictions_applies_and_validates() {
+        let mut graph = PolicyGraph::new();
+        graph
+            .jurisdiction_rules
+            .get_mut("GB")
+            .unwrap()
+            .retail_allowed = true;
+        graph
+            .block_retail_jurisdictions(["gb", "EU", "NZ"])
+            .unwrap();
+        assert!(!graph.get_jurisdiction("GB").unwrap().retail_allowed);
+        assert!(!graph.get_jurisdiction("FR").unwrap().retail_allowed);
+        let nz = graph.get_jurisdiction("NZ").unwrap();
+        assert!(!nz.retail_allowed && nz.institutional_allowed);
+
+        let before = graph.jurisdiction_rules.len();
+        assert!(graph.block_retail_jurisdictions(["JP", "UK"]).is_err());
+        assert_eq!(graph.jurisdiction_rules.len(), before, "no partial apply");
+    }
+
+    #[test]
+    fn block_taxonomies_is_case_insensitive() {
+        let mut graph = PolicyGraph::new();
+        graph.block_taxonomies(["Lottery", " crime "]);
+        assert!(graph.is_taxonomy_blocked("lottery"));
+        assert!(graph.is_taxonomy_blocked("CRIME"));
+    }
 
     #[test]
     fn test_default_policy_graph() {

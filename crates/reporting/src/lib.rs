@@ -261,7 +261,7 @@ mod tests {
             "SURFACE-TEST",
             "HEDGER-TEST",
             ComplianceActivityType::GeofenceBlock,
-            Some(serde_json::json!({"country": "UK", "reason": "Retail not permitted"})),
+            Some(serde_json::json!({"country": "GB", "reason": "Retail not permitted"})),
         )];
 
         let csv = ReportExporter::activities_to_csv(&activities).unwrap();
