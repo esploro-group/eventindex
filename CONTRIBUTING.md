@@ -15,6 +15,22 @@ still settling, and that shapes how contributions are reviewed.
   sports, entertainment or other surfaces listed under "Forbidden surfaces"
   in the README will be declined.
 
+## Finding and claiming work
+
+- All open work is on the roadmap board:
+  https://github.com/orgs/esploro-group/projects/1
+- Issues labelled `good first issue` are small and self-contained. Issues
+  labelled `agent-ready` name the files involved and list "Done when"
+  criteria. `domain-review` issues ask for a check against regulation or
+  market practice and need no code; `research` issues are open questions
+  where a notebook, benchmark or write-up is a contribution.
+- To claim an issue, comment on it saying you are working on it. If nobody
+  has commented in the last two weeks, it is free. If you stop, say so on
+  the issue.
+- Keep a pull request to one issue and link it with `Fixes #N`.
+- [AGENTS.md](AGENTS.md) lists the layout, the exact build and test commands,
+  conventions and files not to touch, for people and coding agents alike.
+
 ## Development setup
 
 You need a stable Rust toolchain (1.89+; CI uses current stable) and a C/C++
