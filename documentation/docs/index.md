@@ -48,7 +48,7 @@ by the default compliance policy.
 
     ---
 
-    Complete REST and WebSocket API documentation
+    Terminal REST API routes, request and response shapes
 
     [:octicons-arrow-right-24: API Docs](api/rest-api.md)
 
@@ -64,7 +64,7 @@ by the default compliance policy.
 
     ---
 
-    Deploy, monitor, and scale your EventIndex instance
+    Run the container images, health checks and logging
 
     [:octicons-arrow-right-24: Deployment](operations/deployment.md)
 
@@ -74,73 +74,63 @@ by the default compliance policy.
 
 ### Market Engine
 
-High-performance order matching with support for:
+Order book and matching for event-risk surfaces (`market-engine`):
 
-- Limit orders with time-in-force options
-- IOC (Immediate-or-Cancel) and FOK (Fill-or-Kill) semantics
 - Price-time priority matching
-- Interval-based trading on probability surfaces
+- Market and limit orders on interval claims and edge strikes
+- Sled-backed storage for orders, trades and positions
 
 ### Oracle System
 
-Oracle resolution with built-in dispute mechanisms:
+Event resolution with a dispute process (`oracle`):
 
-- Multi-source data aggregation with confidence scoring
-- Dispute windows with escalation to panel review
-- Cryptographic attestation of outcomes
-- Configurable resolution thresholds
+- Multi-source feed aggregation with confidence scoring
+- Staged dispute ladder (automated, panel, arbitrator)
+- Ed25519-signed oracle feeds
 
-### Liquidity Management
+### Liquidity Tooling
 
-Market-maker tooling for venue liquidity:
+Market-maker support for surface liquidity (`liquidity`):
 
-- Lua scripting for custom quoting logic
-- Quote bands and validation rules
-- Real-time inventory monitoring
+- Lua scripting for quoting strategies
+- Quote bands and quote validation
+- Inventory limits and monitoring
 
 ### Analytics & Reporting
 
-Comprehensive market analytics:
-
-- Probability surfaces across time intervals
-- Trading activity heatmaps
-- OHLCV data with TWAP/VWAP calculations
-- Parquet export for data science workflows
+- Implied probability curves and delta-of-delay heatmaps (`analytics`)
+- OHLCV bars, TWAP/VWAP, volume profiles and cross-surface correlation
+- DuckDB and in-memory analytics stores; Parquet export (`analytics`, `data-engine`)
 
 ## Architecture Overview
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        API Gateway                               │
-│                    (REST + WebSocket)                            │
-└─────────────────┬───────────────────────────────────────────────┘
-                  │
-     ┌────────────┼────────────┬───────────────┐
-     ▼            ▼            ▼               ▼
-┌─────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────┐
-│ Market  │ │  Oracle  │ │ Liquidity│ │  Analytics   │
-│ Engine  │ │  System  │ │  Module  │ │    Engine    │
-└────┬────┘ └────┬─────┘ └────┬─────┘ └──────┬───────┘
-     │           │            │              │
-     └───────────┴────────────┴──────────────┘
-                        │
-              ┌─────────┴─────────┐
-              ▼                   ▼
-         ┌────────┐         ┌──────────┐
-         │  Sled  │         │ DuckDB + │
-         │ (Hot)  │         │ Parquet  │
-         └────────┘         └──────────┘
+  REST clients        MCP clients (Claude, Cursor, agents)
+       │                        │ stdio
+       ▼                        ▼
+┌────────────────┐     ┌────────────────┐     ┌──────────────────────┐
+│ eventindex-api │     │ eventindex-mcp │     │ eventindex           │
+│ (api-gateway)  │     │ (mcp-server)   │     │ (orchestrator, loads │
+└───────┬────────┘     └───────┬────────┘     │  feature-flagged     │
+        │                      │              │  modules)            │
+        ▼                      ▼              └──────────┬───────────┘
+  demo portfolio,       demo portfolio,                  ▼
+  analytics store       compliance-router,     market-engine, compliance-router,
+                        fpa Monte Carlo        oracle, data-engine, audit, reporting
 ```
 
-## System Requirements
+The three binaries run independently; `eventindex-api` and `eventindex-mcp`
+do not talk to the orchestrator. See [Architecture](architecture/overview.md).
 
-| Component | Minimum | Recommended |
-|-----------|---------|-------------|
-| CPU       | 2 cores | 8+ cores    |
-| RAM       | 4 GB    | 16+ GB      |
-| Disk      | 10 GB SSD | 100+ GB NVMe |
-| OS        | Linux (kernel 5.4+) | Ubuntu 22.04 LTS |
+## Requirements
+
+- Linux or macOS with a recent stable Rust toolchain, or Docker.
+- Building from source compiles DuckDB and Lua, which takes several minutes
+  and a few GB of disk.
 
 ## License
 
 EventIndex is released under the MIT License. See the [repository](https://github.com/esploro-group/eventindex) for details.
+
+EventIndex is maintained by [Esploro](https://www.esploro.group). Contact:
+[hello@esploro.group](mailto:hello@esploro.group).

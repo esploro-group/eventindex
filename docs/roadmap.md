@@ -1,69 +1,52 @@
 # Roadmap
 
-EventIndex reaches “full functionality” when the platform can (a) originate hedges from enterprise surfaces, (b) route approved exposure to a regulated venue with professional market makers, (c) provide CFO/CRO terminals with Calendar-Risk Reduction metrics, and (d) deliver regulator-ready reporting, audit, and liquidity programs. The roadmap below aligns engineering, compliance, and GTM teams on that trajectory.
+EventIndex is pre-1.0. This page separates what the repository does today
+from the engineering work still ahead. It is a statement of direction, not a
+commitment to dates.
 
-## Full-Functionality Goals
+## In the repository today
 
-1. **Enterprise Hedging Foundation** – matching engine, compliance router, data spine, and audit ledger live.
-2. **Oracle + Dispute Integrity** – deterministic resolution with signed feeds and arbitrator hooks.
-3. **CFO/CRO Terminal** – portfolio, routing controls, CRR dashboards, and messaging guardrails.
-4. **Venue Activation** – DCM/SEF integration, MM toolkit, reporting schemas, liquidity telemetry.
-5. **Board-Grade Governance** – EQC operations, MNPI attestations, KPI instrumentation (RPM, MML, CAR, CRR).
+- **Matching and storage:** price-time matching for interval claims and edge
+  strikes, sled-backed hot state, rkyv snapshots for deterministic replay.
+- **Compliance router:** policy graph with blocked taxonomies, jurisdiction
+  and retail rules, hedger tiers, EQC approval, position and notional limits,
+  MNPI attestation; policy can be swapped at runtime.
+- **EQC workflow:** surface proposals, staged review, committee votes with
+  quorum, activate/suspend/delist.
+- **Oracle and disputes:** signed feed aggregation, automated resolution and
+  a dispute ladder (panel, arbitrator) with time windows.
+- **Audit ledger:** append-only, sequence-numbered, Ed25519-signed events.
+- **Analytics and FP&A:** implied probability curves, delta-of-delay heatmaps,
+  OHLCV/TWAP/VWAP, Monte Carlo budget-at-risk and a hedge optimiser.
+- **Data:** Parquet export and embedded DuckDB queries.
+- **Reporting:** Postgres (sqlx) schemas and queries for activity,
+  position-concentration and large-trader reports.
+- **Interfaces:** terminal REST API on an in-memory demo dataset, a read-only
+  MCP server, a Python SDK and an OpenAPI 3.1 spec.
 
-## Q1 – Core Matching & Data Spine
+## Next
 
-- Deliver price-time matching engine with interval-claims ladder and edge strikes.
-- Stand up async-nng mesh for Req/Rep control and Pub/Sub settlement feeds.
-- Ship sled-based hot state plus Rkyv snapshotting for deterministic replay.
-- Launch compliance router v0 (policy graph, wasm modules, hard-block taxonomies).
-- Enable Parquet export + DuckDB projection for analytics backfills.
-- Stand up audit ledger with Ed25519 signing.
-- **Testing & Docs:** Establish Rust unit/integration test suites for matching/compliance modules; publish architecture + compliance docs (README links) as part of production readiness.
+- **Persistence for the terminal API.** Serve portfolios, exposures and
+  surfaces from the storage layer instead of the in-memory demo dataset.
+- **Authentication and authorisation** for the REST API (it is currently
+  unauthenticated and meant for local use).
+- **Orchestrator wiring.** Route messages between modules end to end, with
+  integration tests that start the orchestrator with several modules enabled.
+- **Real oracle feeds.** Replace stubbed feeds (including the parametric
+  weather, grid and port-congestion feeds) with source adapters that verify
+  publisher signatures.
+- **Venue adapters.** Connectivity is simulated today. A real FIX or REST
+  adapter would need certification against a specific regulated venue and is
+  out of scope until the items above are done.
+- **Reporting validation.** Golden-file tests for the generated reports.
 
-## Q2 – Oracle, Disputes, Liquidity Tooling
+## Ongoing
 
-- Release Oracle Aggregation & Resolution Layer with multi-source fan-in and signed feed attestations.
-- Implement dispute ladder (T+0 automated, T+X human panel, T+∞ arbitrator) with UI hooks.
-- Finalize compliance rulebook v1 aligned to CFTC taxonomy (macro, regulatory, infrastructure surfaces).
-- Expose liquidity API + MM scripting (Lua/WASM) for quote models.
-- Harden sqlx reporting schemas for CA/PCR/LTR filings.
-- Run first EQC certification cycle for eight launch surfaces.
-- **Testing & Docs:** Add oracle/dispute ladder integration tests with deterministic fixtures; document EQC workflow, resolution standards, and reporting schemas for regulators.
+- **Security:** key rotation, hardware-backed key storage, dependency audits
+  (`cargo audit` runs weekly in CI).
+- **Compliance:** policy graph hot reload from configuration, MNPI audit
+  trails.
+- **Analytics:** more forecasting models and calibration checks.
 
-## Q3 – Enterprise Experience & Data Products
-
-- Build CFO/CRO terminal (portfolio view, routing controls, CRR dashboard).
-- Launch data terminals with implied probability curves and delta-of-delay heatmaps.
-- Integrate FP&A forecasting feeds; allow scenario ingestion into DuckDB models.
-- Release RWA/insurance tie-ins for parametric triggers (NOAA, ISO outages).
-- Publish board-ready narrative pack and compliance policy binder.
-- **Testing & Docs:** Regression-suite for terminal UX/API contracts; update product + messaging docs; provide user guides for CFO/CRO teams.
-
-## Q4 – Market Expansion & Capital Programs
-
-- Broker/API GTM linking EventIndex surfaces into third-party trading stacks.
-- Run two enterprise lighthouse pilots (pharma + airline or energy) with venue routing live.
-- Stand up MM capital program (3–4 partner shops) with rebate schedules and telemetry.
-- Expand contract set beyond initial eight (e.g., add SEC/EPA windows, semiconductor delays) based on pilot demand.
-- Formalize budget for external liquidity seeding and compliance envelope.
-- **Testing & Docs:** Venue routing load tests with maker bots; release liquidity program handbook, broker/API integration guides, and regulator reporting playbooks.
-
-## Phased Delivery to Full Functionality
-
-| Phase | Scope | Gating Criteria |
-| --- | --- | --- |
-| **Phase 0 – Foundations (Q1)** | Core matching, compliance router, audit/data spine. | Successful Rkyv snapshot replay, policy graph in production, Parquet exports validated. |
-| **Phase 1 – Controlled Pilots (Q2)** | Oracle/dispute layer, liquidity API, first EQC-certified surfaces. | Eight surfaces approved, dispute ladder tested end-to-end, sqlx reports accepted by compliance. |
-| **Phase 2 – Enterprise Terminals (Q3)** | CFO/CRO terminal, data terminals, FP&A integrations, RWA ties. | CRR dashboard live, language guidelines enforced, board narrative pack approved. |
-| **Phase 3 – Venue Launch (Q3→Q4)** | Initial venue routing end-Q3, full production Q4 with makers, reporting automation, surveillance. | DCM/SEF connectivity certified, maker quote bands monitored, CAR/RPM telemetry operating. |
-| **Phase 4 – Liquidity Scale (Q4+)** | MM capital program, broader contract catalog, broker/API distribution. | Two lighthouse pilots settled via venue, rebate program operational, additional surfaces cleared by EQC. |
-
-After Phase 4 the platform meets the “full functionality” definition: enterprises hedge multiple surfaces daily, venue liquidity absorbs excess exposure, CFO metrics feed board reports, and regulators receive automated filings.
-
-## Ongoing Threads
-
-- **Security:** key rotation, hardware-backed secret management, continuous penetration tests.
-- **Compliance:** MNPI audits, policy graph hot reloads, regulator relationship management.
-- **Data:** expand Parquet + DuckDB schemas, add forecasting ensembles (EVT, Bayesian, probit, ensemble Brier checkers).
-
-Use this roadmap to synchronize engineering sprints, compliance readiness reviews, and GTM launch sequences.
+Suggestions and pull requests are welcome; see
+[CONTRIBUTING.md](../CONTRIBUTING.md).

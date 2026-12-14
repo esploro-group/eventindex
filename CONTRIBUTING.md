@@ -17,7 +17,7 @@ still settling, and that shapes how contributions are reviewed.
 
 ## Development setup
 
-You need a stable Rust toolchain (1.88+; CI uses current stable) and a C/C++
+You need a stable Rust toolchain (1.89+; CI uses current stable) and a C/C++
 toolchain with `cmake` (DuckDB and Lua are built from source).
 
 ```sh
@@ -40,14 +40,14 @@ Run the same checks CI runs:
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --all-features
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
 - Add or update tests for behaviour changes. Compliance and settlement logic
   without tests will not be merged.
-- If you add or change an MCP tool, update `mcp/server.json`, the tool table
-  in `README.md` and the protocol tests in `crates/mcp-server/tests`.
+- If you add or change an MCP tool, update the tool tables in `README.md`
+  and `documentation/docs/integrations/mcp.md` and the protocol tests in `crates/mcp-server/tests`.
 - If you change a REST endpoint, update `openapi/eventindex.openapi.yaml`.
 - Keep commits focused, with messages that explain why.
 

@@ -1,530 +1,208 @@
 # REST API Reference
 
-The EventIndex REST API provides endpoints for trading, portfolio management, and analytics.
+The terminal REST API is served by the `eventindex-api` binary (crate
+`api-gateway`). The machine-readable contract is
+[`openapi/eventindex.openapi.yaml`](../integrations/openapi.md); it is
+contract-tested against the axum router, so treat it as the source of truth.
 
-**Base URL:** `http://localhost:8080`
+**Base URL:** `http://127.0.0.1:8080` (change with `--host`/`--port` or
+`API_HOST`/`API_PORT`)
 
-## Health & Status
+!!! warning "Demo server"
+    `eventindex-api` serves an in-memory demo dataset: one hedger
+    (`HEDGE-PHARMA-001`), five surfaces and three market snapshots, plus
+    simulated price history for the analytics endpoints. It has no
+    authentication (see [Authentication](authentication.md)) and is intended
+    for local or demo use. Order endpoints acknowledge requests but do not
+    route anything to a venue.
 
-### Health Check
+## Conventions
 
-Check if the service is running.
+Every endpoint except `/health` wraps its payload in an envelope:
+
+```json
+{ "success": true, "data": { "...": "..." }, "timestamp": "2026-01-01T00:00:00Z" }
+```
+
+Errors use the same envelope with `success: false` and an `error` string.
+Handler-level errors (unknown hedger or surface, no price data, invalid analytics input) currently
+return **HTTP 404** regardless of cause:
+
+```json
+{ "success": false, "error": "Portfolio not found", "timestamp": "2026-01-01T00:00:00Z" }
+```
+
+Requests that fail axum's own extraction (malformed JSON body, an `order_id`
+that is not a UUID) are rejected by axum with its default 4xx responses before
+reaching a handler.
+
+## Health
 
 ```http
 GET /health
 ```
 
-**Response:**
+```json
+{ "status": "healthy", "version": "0.1.0", "uptime_seconds": 0 }
+```
+
+Not wrapped in the envelope. `uptime_seconds` is not tracked yet and is always `0`.
+
+## Portfolio
+
+| Method | Path | Returns |
+|---|---|---|
+| `GET` | `/api/v1/hedgers` | List of hedger ids |
+| `GET` | `/api/v1/portfolio/{hedger_id}` | Full `PortfolioView`: positions, unhedged exposures, CRR metrics, routing controls |
+| `GET` | `/api/v1/portfolio/{hedger_id}/summary` | `PortfolioSummary` |
+| `GET` | `/api/v1/portfolio/{hedger_id}/crr` | Calendar-risk reduction (CRR) dashboard |
+| `GET` | `/api/v1/portfolio/{hedger_id}/positions` | Array of `SurfacePosition` |
+| `GET` | `/api/v1/portfolio/{hedger_id}/exposures` | Array of `UnhedgedExposure` |
+| `GET` | `/api/v1/portfolio/{hedger_id}/routing` | `RoutingControls` (limits, approved venues, auto-hedge settings) |
+| `GET` | `/api/v1/portfolio/{hedger_id}/timeline` | Array of upcoming `TimelineEvent`s |
+
+None of these take query parameters. An unknown `hedger_id` returns 404.
+
+### Portfolio summary
+
+```http
+GET /api/v1/portfolio/HEDGE-PHARMA-001/summary
+```
 
 ```json
 {
-  "status": "healthy",
-  "version": "0.1.0",
-  "uptime_secs": 3600
+  "success": true,
+  "data": {
+    "hedger_id": "HEDGE-PHARMA-001",
+    "total_positions": 3,
+    "total_notional": "...",
+    "total_pnl": "...",
+    "crr": "...",
+    "unhedged_count": 2,
+    "unhedged_value": 3500000.0
+  },
+  "timestamp": "..."
 }
 ```
 
-## Portfolio Endpoints
+`unhedged_value` is the sum of `estimated_impact × probability` over the
+hedger's unhedged exposures (in the demo: 5,000,000 × 0.4 + 2,500,000 × 0.6).
+Fields shown as `"..."` are numbers derived from the demo positions and prices.
 
-All portfolio endpoints require a `hedger_id` parameter identifying the trading account.
+### Unhedged exposure fields
 
-### List Hedgers
+| Field | Type | Notes |
+|---|---|---|
+| `exposure_id` | string | |
+| `description` | string | |
+| `category` | enum | `Regulatory`, `Macro`, `Infrastructure`, `Commodity`, `Corporate`, `Technology` |
+| `estimated_impact` | number | Budget impact if the event goes against the plan |
+| `probability` | number | 0 to 1 |
+| `risk_date` | datetime or null | |
+| `recommended_surface` | string or null | Surface that would hedge this exposure |
+| `priority` | enum | `Critical`, `High`, `Medium`, `Low` |
 
-Get all registered hedger accounts.
+See the OpenAPI spec for the full `SurfacePosition`, `CRRDashboard`,
+`RoutingControls` and `TimelineEvent` schemas.
 
-```http
-GET /api/v1/hedgers
-```
+## Orders
 
-**Response:**
+| Method | Path | Behaviour |
+|---|---|---|
+| `POST` | `/api/v1/portfolio/{hedger_id}/orders` | Returns `202 Accepted` with a new `order_id`. The order is not validated against the book, not checked for compliance and not routed. |
+| `GET` | `/api/v1/portfolio/{hedger_id}/orders` | Returns generated sample rows (at most 5). Query: `surface_id`, `status`, `limit`. |
+| `DELETE` | `/api/v1/portfolio/{hedger_id}/orders/{order_id}` | Returns a `Cancelled` acknowledgement for any UUID. |
 
-```json
-{
-  "hedgers": [
-    {
-      "id": "hedger-001",
-      "name": "Alpha Fund",
-      "status": "active",
-      "created_at": "2024-01-01T00:00:00Z"
-    }
-  ]
-}
-```
-
-### Get Portfolio
-
-Get complete portfolio state for a hedger.
-
-```http
-GET /api/v1/portfolio/:hedger_id
-```
-
-**Response:**
-
-```json
-{
-  "hedger_id": "hedger-001",
-  "cash_balance": 100000.00,
-  "margin_used": 15000.00,
-  "margin_available": 85000.00,
-  "unrealized_pnl": 2500.00,
-  "positions": [...],
-  "open_orders": [...]
-}
-```
-
-### Get Portfolio Summary
-
-Get a summarized view of the portfolio.
+### Submit an order
 
 ```http
-GET /api/v1/portfolio/:hedger_id/summary
-```
-
-**Response:**
-
-```json
-{
-  "hedger_id": "hedger-001",
-  "total_value": 102500.00,
-  "day_pnl": 1250.00,
-  "day_pnl_pct": 1.25,
-  "position_count": 5,
-  "open_order_count": 3
-}
-```
-
-### Get CRR Metrics
-
-Get Calendar-Risk Reduction metrics.
-
-```http
-GET /api/v1/portfolio/:hedger_id/crr
-```
-
-**Response:**
-
-```json
-{
-  "hedger_id": "hedger-001",
-  "crr_score": 0.85,
-  "risk_by_interval": [
-    {"interval": {"lower": 25, "upper": 30}, "risk": 0.15},
-    {"interval": {"lower": 30, "upper": 35}, "risk": 0.10}
-  ],
-  "recommendations": [
-    "Consider reducing exposure to 25-30 interval"
-  ]
-}
-```
-
-### Get Positions
-
-Get all positions for a hedger.
-
-```http
-GET /api/v1/portfolio/:hedger_id/positions
-```
-
-**Query Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `surface_id` | string | Filter by surface |
-| `status` | string | Filter by status: `open`, `closed` |
-
-**Response:**
-
-```json
-{
-  "hedger_id": "hedger-001",
-  "positions": [
-    {
-      "position_id": "pos-123",
-      "surface_id": "temp-nyc-july",
-      "interval": {"lower": 25, "upper": 30},
-      "side": "long",
-      "quantity": 100,
-      "avg_entry_price": 0.45,
-      "current_price": 0.48,
-      "unrealized_pnl": 3.00,
-      "created_at": "2024-07-01T10:00:00Z"
-    }
-  ]
-}
-```
-
-### Get Exposures
-
-Get risk exposures across surfaces.
-
-```http
-GET /api/v1/portfolio/:hedger_id/exposures
-```
-
-**Response:**
-
-```json
-{
-  "hedger_id": "hedger-001",
-  "total_exposure": 25000.00,
-  "exposures": [
-    {
-      "surface_id": "temp-nyc-july",
-      "notional": 15000.00,
-      "delta": 0.65,
-      "gamma": 0.02
-    }
-  ]
-}
-```
-
-### Get Routing Controls
-
-Get order routing configuration.
-
-```http
-GET /api/v1/portfolio/:hedger_id/routing
-```
-
-**Response:**
-
-```json
-{
-  "hedger_id": "hedger-001",
-  "default_venue": "internal",
-  "smart_routing": true,
-  "venue_preferences": [
-    {"venue": "internal", "priority": 1},
-    {"venue": "kalshi", "priority": 2}
-  ]
-}
-```
-
-### Get Timeline
-
-Get historical activity timeline.
-
-```http
-GET /api/v1/portfolio/:hedger_id/timeline
-```
-
-**Query Parameters:**
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `from` | datetime | 24h ago | Start time |
-| `to` | datetime | now | End time |
-| `limit` | integer | 100 | Max events |
-
-**Response:**
-
-```json
-{
-  "events": [
-    {
-      "type": "order_filled",
-      "timestamp": "2024-07-01T12:00:00Z",
-      "details": {
-        "order_id": "ord-123",
-        "price": 0.46,
-        "quantity": 50
-      }
-    }
-  ]
-}
-```
-
-## Order Endpoints
-
-### Submit Order
-
-Place a new order.
-
-```http
-POST /api/v1/portfolio/:hedger_id/orders
+POST /api/v1/portfolio/HEDGE-PHARMA-001/orders
 Content-Type: application/json
 ```
 
-**Request Body:**
-
 ```json
 {
-  "surface_id": "temp-nyc-july",
-  "side": "buy",
-  "order_type": "limit",
-  "price": 0.46,
-  "quantity": 50,
-  "interval": {"lower": 25, "upper": 30},
-  "time_in_force": "gtc"
+  "surface_id": "FDA-APPROVAL-XYZ-2025",
+  "side": "Buy",
+  "order_type": "Limit",
+  "quantity": 1000,
+  "price": 0.62,
+  "time_in_force": "GTC",
+  "routing": "InternalOnly"
 }
 ```
 
-**Fields:**
+| Field | Type | Required | Values |
+|---|---|---|---|
+| `surface_id` | string | yes | |
+| `side` | string | yes | `Buy`, `Sell` |
+| `order_type` | string or object | yes | `Market`, `Limit`, or `{"StopLimit": {"stop_price": 0.6}}` |
+| `quantity` | integer | yes | |
+| `price` | number or null | no | Limit price |
+| `time_in_force` | string | yes | `GTC`, `Day`, `IOC`, `FOK` |
+| `routing` | string or object | yes | `InternalOnly`, `BestExecution`, or `{"SpecificVenue": {"venue_id": "sim-venue"}}` |
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `surface_id` | string | Yes | Target surface |
-| `side` | string | Yes | `buy` or `sell` |
-| `order_type` | string | Yes | `limit`, `market` |
-| `price` | number | For limit | Order price (0.01-0.99) |
-| `quantity` | integer | Yes | Number of contracts |
-| `interval` | object | Yes | Target interval `{lower, upper}` |
-| `time_in_force` | string | No | `gtc`, `ioc`, `fok` (default: `gtc`) |
+Enum values are case-sensitive.
 
-**Response:**
-
-```json
-{
-  "order_id": "ord-abc123",
-  "status": "open",
-  "filled_quantity": 0,
-  "remaining_quantity": 50,
-  "avg_fill_price": null,
-  "created_at": "2024-07-01T12:00:00Z"
-}
-```
-
-**Status Codes:**
-
-| Code | Description |
-|------|-------------|
-| 201 | Order created |
-| 400 | Invalid request |
-| 403 | Compliance rejection |
-| 422 | Validation failed |
-
-### Get Order History
-
-Get order history for a hedger.
-
-```http
-GET /api/v1/portfolio/:hedger_id/orders
-```
-
-**Query Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `status` | string | Filter: `open`, `filled`, `cancelled`, `rejected` |
-| `surface_id` | string | Filter by surface |
-| `from` | datetime | Start time |
-| `to` | datetime | End time |
-| `limit` | integer | Max results (default: 100) |
-
-**Response:**
+Response (`202 Accepted`):
 
 ```json
 {
-  "orders": [
-    {
-      "order_id": "ord-abc123",
-      "surface_id": "temp-nyc-july",
-      "side": "buy",
-      "order_type": "limit",
-      "price": 0.46,
-      "quantity": 50,
-      "filled_quantity": 50,
-      "status": "filled",
-      "created_at": "2024-07-01T12:00:00Z",
-      "updated_at": "2024-07-01T12:00:01Z"
-    }
-  ]
+  "success": true,
+  "data": {
+    "order_id": "4f1c3b9e-2d0a-4c55-9f0e-0a7d8b3c1e21",
+    "status": "Accepted",
+    "filled_quantity": 0,
+    "average_price": null,
+    "message": "Order accepted for HEDGE-PHARMA-001 on FDA-APPROVAL-XYZ-2025",
+    "timestamp": "..."
+  },
+  "timestamp": "..."
 }
 ```
 
-### Cancel Order
+For a real pre-trade compliance check, use the MCP tool
+`check_order_compliance` (see [MCP server](../integrations/mcp.md)) or the
+`compliance_router::ComplianceChecker` API directly.
 
-Cancel an open order.
+## Surfaces
 
-```http
-DELETE /api/v1/portfolio/:hedger_id/orders/:order_id
-```
+| Method | Path | Returns |
+|---|---|---|
+| `GET` | `/api/v1/surfaces` | Array of `{surface_id, name, category, status, expected_resolution}` |
+| `GET` | `/api/v1/surfaces/{surface_id}/market` | `MarketDataSnapshot`: `best_bid`, `best_ask`, `last_price`, `volume_24h`, `implied_probability`, `timestamp` |
 
-**Response:**
+The demo dataset has market snapshots for `FDA-APPROVAL-XYZ-2025`,
+`FED-RATE-MAR-2025` and `CPI-PRINT-Q1-2025`; other surface ids return 404.
 
-```json
-{
-  "order_id": "ord-abc123",
-  "status": "cancelled",
-  "cancelled_at": "2024-07-01T12:05:00Z"
-}
-```
+## Analytics
 
-**Status Codes:**
+The analytics routes read from an in-memory `analytics::MemoryStore`. On
+startup `eventindex-api` loads 100 simulated price observations each for the
+sample surfaces `FDA-DRUG-001` and `CPI-2024-Q1`; other surfaces have no data.
 
-| Code | Description |
-|------|-------------|
-| 200 | Order cancelled |
-| 404 | Order not found |
-| 409 | Order already filled/cancelled |
+| Method | Path | Query parameters |
+|---|---|---|
+| `GET` | `/api/v1/analytics/prices/{surface_id}` | `from`, `to`, `lookback_hours` |
+| `GET` | `/api/v1/analytics/prices/{surface_id}/latest` | |
+| `GET` | `/api/v1/analytics/prices/{surface_id}/ohlcv` | `from`, `to`, `lookback_hours`, `resolution` |
+| `GET` | `/api/v1/analytics/prices/{surface_id}/twap` | `from`, `to`, `lookback_hours` |
+| `GET` | `/api/v1/analytics/prices/{surface_id}/vwap` | `from`, `to`, `lookback_hours` |
+| `GET` | `/api/v1/analytics/prices/{surface_id}/volume-profile` | `from`, `to`, `lookback_hours` (20 buckets) |
+| `GET` | `/api/v1/analytics/probability/{surface_id}` | `resolution_date` (required), `surface_type` |
+| `GET` | `/api/v1/analytics/heatmap/{surface_id}` | `resolution_date` (required), `surface_type` |
+| `GET` | `/api/v1/analytics/correlation` | `surfaces` (required, comma-separated, at least two), `from`, `to`, `lookback_hours` |
+| `GET` | `/api/v1/analytics/stats` | |
 
-## Surface Endpoints
+- `from` / `to` are RFC 3339 timestamps. When `from` is absent the window is
+  the last `lookback_hours` hours (default 24); `to` defaults to now. Values
+  that do not parse are ignored and the defaults apply.
+- `resolution` for OHLCV is one of `second`, `minute` (default), `5min`,
+  `15min`, `hour`, `4hour`, `day`, `week`.
+- `surface_type` is one of `fda`, `clinical`, `earnings`, `economic`, `regulatory`.
 
-### List Surfaces
+## CORS
 
-Get all available trading surfaces.
-
-```http
-GET /api/v1/surfaces
-```
-
-**Query Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `status` | string | Filter: `active`, `resolved`, `pending` |
-
-**Response:**
-
-```json
-{
-  "surfaces": [
-    {
-      "id": "temp-nyc-july",
-      "name": "NYC Temperature July 2024",
-      "description": "Maximum temperature in NYC on July 4, 2024",
-      "status": "active",
-      "resolution_date": "2024-07-04T23:59:59Z",
-      "intervals": [
-        {"lower": 0, "upper": 20},
-        {"lower": 20, "upper": 25},
-        {"lower": 25, "upper": 30},
-        {"lower": 30, "upper": 100}
-      ]
-    }
-  ]
-}
-```
-
-### Get Market Data
-
-Get current market data for a surface.
-
-```http
-GET /api/v1/surfaces/:surface_id/market
-```
-
-**Response:**
-
-```json
-{
-  "surface_id": "temp-nyc-july",
-  "timestamp": "2024-07-01T12:00:00Z",
-  "intervals": [
-    {
-      "lower": 25,
-      "upper": 30,
-      "best_bid": 0.45,
-      "best_ask": 0.48,
-      "bid_quantity": 100,
-      "ask_quantity": 150,
-      "last_trade": 0.46,
-      "volume_24h": 5000
-    }
-  ]
-}
-```
-
-## Analytics Endpoints
-
-### Get Price History
-
-```http
-GET /api/v1/analytics/prices/:surface_id
-```
-
-**Query Parameters:**
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `interval` | string | `1h` | `1m`, `5m`, `15m`, `1h`, `1d` |
-| `from` | datetime | 24h ago | Start time |
-| `to` | datetime | now | End time |
-
-### Get Latest Price
-
-```http
-GET /api/v1/analytics/prices/:surface_id/latest
-```
-
-### Get OHLCV
-
-```http
-GET /api/v1/analytics/prices/:surface_id/ohlcv
-```
-
-### Get TWAP
-
-Time-weighted average price.
-
-```http
-GET /api/v1/analytics/prices/:surface_id/twap
-```
-
-### Get VWAP
-
-Volume-weighted average price.
-
-```http
-GET /api/v1/analytics/prices/:surface_id/vwap
-```
-
-### Get Volume Profile
-
-```http
-GET /api/v1/analytics/prices/:surface_id/volume-profile
-```
-
-### Get Probability Curve
-
-```http
-GET /api/v1/analytics/probability/:surface_id
-```
-
-### Get Heatmap
-
-```http
-GET /api/v1/analytics/heatmap/:surface_id
-```
-
-### Get Correlation
-
-```http
-GET /api/v1/analytics/correlation
-```
-
-### Get Analytics Stats
-
-```http
-GET /api/v1/analytics/stats
-```
-
-## Error Responses
-
-All errors follow this format:
-
-```json
-{
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Invalid order price",
-    "details": {
-      "field": "price",
-      "constraint": "must be between 0.01 and 0.99"
-    }
-  }
-}
-```
-
-**Common Error Codes:**
-
-| Code | HTTP Status | Description |
-|------|-------------|-------------|
-| `VALIDATION_ERROR` | 400 | Invalid request parameters |
-| `UNAUTHORIZED` | 401 | Missing or invalid authentication |
-| `FORBIDDEN` | 403 | Insufficient permissions |
-| `NOT_FOUND` | 404 | Resource not found |
-| `COMPLIANCE_REJECTED` | 403 | Order rejected by compliance |
-| `RATE_LIMITED` | 429 | Too many requests |
-| `INTERNAL_ERROR` | 500 | Server error |
+Both routers apply a permissive CORS layer (any origin, method and header).
+Restrict this, and add authentication, before exposing the API beyond a
+trusted network.

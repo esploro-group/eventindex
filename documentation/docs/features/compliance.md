@@ -1,420 +1,145 @@
 # Compliance
 
-The Compliance Router enforces risk limits, position controls, and regulatory requirements across all trading activity.
+The `compliance-router` crate runs pre-trade checks for bona fide hedgers:
+blocked event taxonomies, jurisdiction and retail rules, hedger tier, Event
+Qualification Committee (EQC) approval, position and notional limits, and
+MNPI attestation. The policy lives in a `PolicyGraph`; `ComplianceChecker`
+evaluates an order against it.
 
-## Overview
+You can run the checks without writing Rust through the MCP server's
+`get_compliance_policy` and `check_order_compliance` tools (see
+[MCP server](../integrations/mcp.md)). The terminal REST API does not call
+the compliance router.
 
-Key capabilities:
+## Default policy
 
-- **Pre-trade checks** - Validate orders before execution
-- **Position limits** - Maximum position sizes per participant
-- **Concentration limits** - Prevent excessive single-surface exposure
-- **Volume limits** - Daily trading caps
-- **Audit trail** - Complete compliance logging
+`PolicyGraph::new()` builds the default policy.
 
-## Risk Controls
+**Blocked taxonomies** (matched case-insensitively against a surface's
+taxonomy): `sports`, `entertainment`, `gaming`, `elections`, `celebrity`.
 
-### Position Limits
+**Jurisdiction rules** (ISO 3166-1 alpha-2 codes):
 
-Maximum position size per hedger per surface:
+| Code | Retail | Institutional | Position limit multiplier | Required disclosures |
+|------|--------|---------------|---------------------------|----------------------|
+| `US` | blocked | allowed | 1.0 | `CFTC_RISK_DISCLOSURE`, `HEDGER_CERTIFICATION` |
+| `GB` | blocked | allowed | 0.5 | `FCA_RISK_WARNING`, `CAPITAL_AT_RISK` |
+| EU member states (`DE`, `FR`, `IT`, `ES`, `NL`, `BE`, `AT`, `IE`, `PT`, `FI`, `SE`, `DK`, `PL`) | blocked | allowed | 0.5 | `MIFID_RISK_DISCLOSURE`, `ESMA_WARNING` |
+| `CA` | blocked | allowed | 0.75 | `CSA_RISK_ACKNOWLEDGMENT` |
+| `AU` | blocked | allowed | 0.5 | `ASIC_PDS_REQUIRED` |
+| `SG` | blocked | allowed | 0.5 | `MAS_RISK_DISCLOSURE` |
 
-```bash
-COMPLIANCE_POSITION_LIMIT=100000
+Jurisdictions without a rule are not restricted by the jurisdiction and
+retail checks.
+
+**Position limits** (`PositionLimits`): 10,000 contracts per hedger per
+surface, 100,000 contracts in total, $10M notional, 25% concentration. The
+per-surface and notional limits are scaled by the jurisdiction's multiplier.
+
+**MNPI** (`MNPIConfig`): pre-order attestation required for the roles
+`executive`, `insider` and `board_member` and for any surface in
+`enhanced_surfaces`; an attestation is valid for 24 hours.
+
+## Configuring the policy
+
+`[modules.compliance_router]` in `eventindex.toml` extends the default
+policy:
+
+```toml
+[modules.compliance_router]
+blocked_taxonomies = ["crime", "mass-casualty", "lottery"]
+blocked_jurisdictions = ["GB", "EU", "CA", "AU", "SG"]
 ```
 
-**Enforcement:**
-
-- Orders that would exceed the limit are rejected
-- Both long and short positions count toward the limit
-- Net position = |long contracts| + |short contracts|
-
-```
-Current position: 80,000 contracts (long)
-Order: Buy 25,000 contracts
-
-Check: 80,000 + 25,000 = 105,000 > 100,000
-Result: REJECTED (position limit exceeded)
-```
-
-### Concentration Limits
-
-Maximum exposure to a single surface as percentage of portfolio:
-
-```bash
-COMPLIANCE_CONCENTRATION_LIMIT_PCT=0.10  # 10%
-```
-
-**Calculation:**
-
-```
-Surface notional: $15,000
-Total portfolio: $100,000
-Concentration: 15%
-
-Check: 15% > 10%
-Result: REJECTED (concentration limit exceeded)
-```
-
-### Daily Volume Limits
-
-Maximum daily trading volume:
-
-```bash
-COMPLIANCE_DAILY_VOLUME_LIMIT=1000000
-```
-
-**Tracking:**
-
-- Resets at midnight UTC
-- Includes both buys and sells
-- Partial fills count toward limit
-
-## Pre-Trade Checks
-
-### Validation Flow
-
-```mermaid
-graph TD
-    A[Order Received] --> B{Valid Format?}
-    B -->|No| C[REJECT: Invalid]
-    B -->|Yes| D{Position Limit OK?}
-    D -->|No| E[REJECT: Position Limit]
-    D -->|Yes| F{Concentration OK?}
-    F -->|No| G[REJECT: Concentration]
-    F -->|Yes| H{Daily Volume OK?}
-    H -->|No| I[REJECT: Volume Limit]
-    H -->|Yes| J{Margin Sufficient?}
-    J -->|No| K[REJECT: Insufficient Margin]
-    J -->|Yes| L[APPROVED]
-```
-
-### Check Results
-
-```json
-{
-  "order_id": "ord-123",
-  "compliance_check": {
-    "approved": false,
-    "checks": [
-      {"name": "position_limit", "passed": true},
-      {"name": "concentration", "passed": false, "limit": 0.10, "current": 0.15},
-      {"name": "daily_volume", "passed": true},
-      {"name": "margin", "passed": true}
-    ],
-    "rejection_reason": "CONCENTRATION_LIMIT_EXCEEDED"
-  }
-}
-```
-
-## Margin Requirements
-
-### Initial Margin
-
-Required to open a position:
-
-```
-Initial Margin = Quantity × Price × Margin Rate
-
-Example:
-  Quantity: 100 contracts
-  Price: $0.50
-  Margin Rate: 10%
-  Initial Margin = 100 × $0.50 × 0.10 = $5.00
-```
-
-### Maintenance Margin
-
-Minimum to maintain position:
-
-```
-Maintenance Margin = Initial Margin × 0.75
-
-Example:
-  Initial Margin: $5.00
-  Maintenance Margin = $5.00 × 0.75 = $3.75
-```
-
-### Margin Calls
-
-When equity falls below maintenance margin:
-
-1. **Warning** - Alert sent to hedger
-2. **Restriction** - New orders blocked
-3. **Liquidation** - Positions forcibly closed
-
-## Audit Trail
-
-### Event Logging
-
-All compliance events are logged:
-
-```json
-{
-  "event_type": "compliance_check",
-  "timestamp": "2024-07-01T12:00:00.123Z",
-  "hedger_id": "hedger-001",
-  "order_id": "ord-123",
-  "surface_id": "temp-nyc-july",
-  "checks": {
-    "position_limit": {"passed": true, "limit": 100000, "current": 80000, "requested": 25000},
-    "concentration": {"passed": false, "limit": 0.10, "current": 0.15}
-  },
-  "result": "rejected",
-  "reason": "CONCENTRATION_LIMIT_EXCEEDED"
-}
-```
-
-### Audit Queries
-
-```http
-GET /api/v1/compliance/audit?hedger_id=hedger-001&from=2024-07-01
-```
-
-Response:
-
-```json
-{
-  "events": [
-    {
-      "timestamp": "2024-07-01T12:00:00Z",
-      "type": "order_rejected",
-      "reason": "CONCENTRATION_LIMIT_EXCEEDED",
-      "order_id": "ord-123"
-    }
-  ],
-  "total_count": 15,
-  "page": 1
-}
-```
-
-### Export for Regulators
-
-```http
-POST /api/v1/compliance/export
-Content-Type: application/json
-
-{
-  "format": "csv",
-  "from": "2024-01-01",
-  "to": "2024-06-30",
-  "hedger_ids": ["hedger-001", "hedger-002"]
-}
-```
-
-## Compliance Reports
-
-### Position Report
-
-```http
-GET /api/v1/compliance/reports/positions?date=2024-07-01
-```
-
-Response:
-
-```json
-{
-  "report_date": "2024-07-01",
-  "positions": [
-    {
-      "hedger_id": "hedger-001",
-      "surface_id": "temp-nyc-july",
-      "position": 50000,
-      "position_limit": 100000,
-      "utilization_pct": 50,
-      "notional": 25000
-    }
-  ]
-}
-```
-
-### Breach Report
-
-```http
-GET /api/v1/compliance/reports/breaches?from=2024-07-01
-```
-
-Response:
-
-```json
-{
-  "breaches": [
-    {
-      "timestamp": "2024-07-01T14:30:00Z",
-      "hedger_id": "hedger-003",
-      "type": "position_limit",
-      "limit": 100000,
-      "actual": 102000,
-      "resolved": true,
-      "resolved_at": "2024-07-01T14:35:00Z"
-    }
-  ]
-}
-```
-
-## Administrative Controls
-
-### Limit Overrides
-
-Authorized users can adjust limits:
-
-```http
-POST /api/v1/compliance/overrides
-Content-Type: application/json
-Authorization: Bearer admin-token
-
-{
-  "hedger_id": "hedger-001",
-  "override_type": "position_limit",
-  "new_limit": 150000,
-  "reason": "Increased capital allocation",
-  "expires_at": "2024-12-31T23:59:59Z"
-}
-```
-
-### Trading Halts
-
-Halt trading for a hedger:
-
-```http
-POST /api/v1/compliance/halt
-Content-Type: application/json
-Authorization: Bearer admin-token
-
-{
-  "hedger_id": "hedger-001",
-  "reason": "Pending investigation",
-  "halt_type": "full"
-}
-```
-
-Halt types:
-- `full` - All trading blocked
-- `new_orders` - Only new orders blocked
-- `increase_only` - Only position-reducing trades allowed
-
-### Forced Liquidation
-
-Force close positions:
-
-```http
-POST /api/v1/compliance/liquidate
-Content-Type: application/json
-Authorization: Bearer admin-token
-
-{
-  "hedger_id": "hedger-001",
-  "surface_id": "temp-nyc-july",
-  "quantity": 10000,
-  "reason": "Margin call breach"
-}
-```
-
-## Alerts
-
-### Alert Configuration
-
-```json
-{
-  "alerts": [
-    {
-      "name": "position_warning",
-      "condition": "position_utilization > 0.80",
-      "severity": "warning",
-      "channels": ["email", "slack"]
+- `blocked_taxonomies` is added to the default blocked set
+  (`PolicyGraph::block_taxonomies`).
+- `blocked_jurisdictions` blocks retail participation in each listed
+  jurisdiction (`PolicyGraph::block_retail_jurisdictions`). Codes must be
+  ISO 3166-1 alpha-2; use `GB` for the United Kingdom (`UK` is rejected).
+  `EU` is accepted as shorthand for the EU member states in the default
+  policy. A code with no existing rule gets one that allows institutional
+  hedgers only. An invalid code is a configuration error.
+
+The `eventindex` orchestrator applies both lists when the
+`compliance-router` module is enabled. `eventindex-mcp --config <file>` (or
+`EVENTINDEX_CONFIG`) applies `blocked_taxonomies`. The other keys in the
+section (`policy_refresh_interval_secs`, `wasm_module_timeout_ms`,
+`max_wasm_memory_mb`) are parsed but not used. See
+[Configuration](../getting-started/configuration.md).
+
+## Check order
+
+`ComplianceChecker::check(&ComplianceContext)` stops at the first failing
+check:
+
+| # | Check | Outcome on failure (`ViolationType`) |
+|---|-------|--------------------------------------|
+| 1 | Surface taxonomy is blocked | Rejected (`TaxonomyBlock`) |
+| 2 | Jurisdiction disallows institutional trading | Rejected (`JurisdictionBlock`) |
+| 3 | Hedger is retail and the jurisdiction blocks retail | Rejected (`RetailBlock`) |
+| 4 | Hedger is `Tier3` (read-only) | Rejected (`InsufficientTier`) |
+| 5 | Surface is not EQC-approved | Rejected (`SurfaceNotApproved`) |
+| 6 | Existing position + order quantity exceeds the per-surface limit, or order notional exceeds the notional limit | Rejected (`PositionLimitExceeded`) |
+| 7 | MNPI attestation required and no valid `MNPI_ATTESTATION` supplied | `RequiresAttestation`, with an `AttestationRequirement` |
+
+An approved result can still carry warnings: `POSITION_LIMIT_WARNING` above
+80% of the per-surface limit, and one `REQUIRED_DISCLOSURE` per disclosure
+for the hedger's jurisdiction.
+
+```rust
+use compliance_router::{
+    ComplianceChecker, ComplianceContext, HedgerInfo, OrderInfo, SurfaceInfo,
+};
+use eventindex_shared::types::{ComplianceStatus, HedgerTier, OrderSide};
+use std::collections::HashMap;
+
+let checker = ComplianceChecker::with_default_policy();
+let result = checker.check(&ComplianceContext {
+    hedger: HedgerInfo {
+        id: "HEDGE-PHARMA-001".into(),
+        tier: HedgerTier::Tier1,
+        jurisdiction: "US".into(),
+        roles: vec!["treasury".into()],
+        is_retail: false,
+        compliance_status: ComplianceStatus::Approved,
     },
-    {
-      "name": "position_critical",
-      "condition": "position_utilization > 0.95",
-      "severity": "critical",
-      "channels": ["email", "slack", "pagerduty"]
+    surface: SurfaceInfo {
+        id: "FDA-APPROVAL-XYZ-2025".into(),
+        taxonomy: "regulatory".into(),
+        surface_type: "fda".into(),
+        is_eqc_approved: true,
     },
-    {
-      "name": "margin_call",
-      "condition": "equity < maintenance_margin",
-      "severity": "critical",
-      "channels": ["email", "slack", "sms"]
-    }
-  ]
-}
+    order: OrderInfo {
+        id: "ord-1".into(),
+        side: OrderSide::Buy,
+        quantity: 1_000,
+        price: Some(45),
+        notional_value: 450.0,
+    },
+    existing_positions: HashMap::new(),
+    attestations: vec![],
+});
+assert!(result.approved);
 ```
 
-### Alert Types
+Quick checks: `check_taxonomy_only(taxonomy)` and
+`check_jurisdiction_only(jurisdiction, is_retail)`. `ComplianceRouter`
+wraps a checker as an orchestrator module and exposes `check_compliance`,
+`is_taxonomy_allowed`, `is_jurisdiction_allowed` and `update_policy`.
 
-| Alert | Trigger | Action |
-|-------|---------|--------|
-| Position Warning | 80% of limit | Notification |
-| Position Critical | 95% of limit | Notification + Restriction |
-| Concentration Warning | 8% (of 10% limit) | Notification |
-| Volume Warning | 80% of daily limit | Notification |
-| Margin Warning | 125% of maintenance | Notification |
-| Margin Call | Below maintenance | Notification + Restriction |
+## Not implemented
 
-## Metrics
+`PolicyGraph` also has types for policy nodes and edges, static rules,
+rate limits, trading-hours and blackout rules (`RateLimitRule`, `TimeRule`,
+...), but `ComplianceChecker::check` does not evaluate them. There is no
+concentration, daily-volume or margin check, no limit-override or trading-halt
+API, and no WASM policy runtime.
 
-### Prometheus Metrics
+## Related crates
 
-| Metric | Description |
-|--------|-------------|
-| `compliance_checks_total` | Total checks performed |
-| `compliance_rejections_total` | Orders rejected |
-| `compliance_position_utilization` | Position usage % |
-| `compliance_concentration` | Surface concentration |
-| `compliance_daily_volume` | Current daily volume |
-
-### Dashboard
-
-```http
-GET /api/v1/compliance/dashboard
-```
-
-Response:
-
-```json
-{
-  "summary": {
-    "total_hedgers": 150,
-    "hedgers_at_limit": 3,
-    "hedgers_approaching_limit": 12,
-    "pending_margin_calls": 1
-  },
-  "top_positions": [
-    {"hedger_id": "hedger-001", "surface_id": "temp-nyc-july", "utilization_pct": 95}
-  ],
-  "recent_rejections": 23,
-  "alerts_active": 5
-}
-```
-
-## Configuration
-
-### Compliance Settings
-
-```bash
-# Position limits
-COMPLIANCE_POSITION_LIMIT=100000
-COMPLIANCE_POSITION_WARNING_PCT=0.80
-COMPLIANCE_POSITION_CRITICAL_PCT=0.95
-
-# Concentration limits
-COMPLIANCE_CONCENTRATION_LIMIT_PCT=0.10
-COMPLIANCE_CONCENTRATION_WARNING_PCT=0.08
-
-# Volume limits
-COMPLIANCE_DAILY_VOLUME_LIMIT=1000000
-
-# Margin
-COMPLIANCE_INITIAL_MARGIN_RATE=0.10
-COMPLIANCE_MAINTENANCE_MARGIN_RATE=0.075
-
-# Audit
-COMPLIANCE_AUDIT_RETENTION_DAYS=2555  # 7 years
-```
-
-## Best Practices
-
-1. **Set appropriate limits** - Balance risk management with trading flexibility
-2. **Monitor utilization** - Track approaching limits proactively
-3. **Regular audits** - Review compliance reports weekly
-4. **Test alerts** - Verify alert channels work correctly
-5. **Document overrides** - Maintain clear records of limit changes
-6. **Automate exports** - Schedule regular compliance exports
+- `eqc`: the Event Qualification Committee workflow that approves surfaces
+  (proposal, staged evaluation, committee votes with quorum).
+- `audit`: an append-only, hash-chained audit ledger with Ed25519-signed
+  events and chain verification.
+- `reporting`: large-trader, position-concentration and compliance-activity
+  reports exported as JSON, CSV or XML.

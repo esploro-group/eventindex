@@ -22,7 +22,7 @@ dev = ["pytest>=8", "duckdb>=1.0", "pyyaml>=6"]
 
 [project.urls]
 Homepage = "https://github.com/esploro-group/eventindex"
-Documentation = "https://docs.esploro.group/eventindex/"
+Documentation = "https://github.com/esploro-group/eventindex/tree/main/documentation/docs"
 Source = "https://github.com/esploro-group/eventindex/tree/main/sdk/python"
 
 [build-system]

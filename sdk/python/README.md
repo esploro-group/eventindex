@@ -23,7 +23,7 @@ to_parquet(client, "export/")      # one Parquet file per table
 ```
 
 Start a local server with `cargo run -p api-gateway --bin eventindex-api`.
-See the [documentation](https://docs.esploro.group/eventindex/integrations/python/) for the full method list.
+See the [documentation](https://github.com/esploro-group/eventindex/blob/main/documentation/docs/integrations/python.md) for the full method list.
 
 ## Tests
 

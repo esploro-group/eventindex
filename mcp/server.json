@@ -9,7 +9,7 @@
     "source": "github",
     "subfolder": "crates/mcp-server"
   },
-  "websiteUrl": "https://docs.esploro.group/eventindex/",
+  "websiteUrl": "https://github.com/esploro-group/eventindex/blob/main/documentation/docs/integrations/mcp.md",
   "packages": [
     {
       "registryType": "oci",

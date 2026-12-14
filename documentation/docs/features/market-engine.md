@@ -1,289 +1,114 @@
 # Market Engine
 
-The Market Engine is the core order matching component of EventIndex, providing high-performance, fair, and deterministic trade execution.
+The `market-engine` crate contains an in-memory order book and a
+price-time priority matching engine for event-risk surfaces, plus a
+Sled-backed store for orders, trades and positions.
 
-## Overview
+!!! note "Current status"
+    The matching engine is a library component. It is not wired into the
+    terminal REST API: `POST /api/v1/portfolio/{hedger_id}/orders` on
+    `eventindex-api` acknowledges a ticket but does not submit it to
+    `MatchingEngine` or route it to any venue. Venue connectivity is
+    simulated.
 
-Key capabilities:
+## Main types
 
-- **Sub-millisecond matching** - Lock-free order book design
-- **Price-time priority** - Fair ordering of executions
-- **Multiple order types** - Limit, market, IOC, FOK
-- **Interval-based trading** - Trade probability ranges, not single points
+| Type | Purpose |
+|------|---------|
+| `MatchingEngine` | Holds one `OrderBook` per surface, the resting orders and per-hedger positions; matches incoming orders |
+| `OrderResult` | Result of `MatchingEngine::add_order`: `order_id`, `trades`, `remaining_quantity`, `status` |
+| `OrderBook` | Per-surface book: bids and asks keyed by price, each price level a FIFO queue of orders |
+| `MarketKey` | Segments a surface's book into `Standard`, `IntervalClaim { .. }` and `EdgeStrike { .. }` markets, derived from the order type |
+| `MarketOrderBook`, `HalfBook`, `PriceLevel` | Per-market book, one side of a book, and the orders resting at one price |
+| `OrderBookSummary` | Summary returned by `OrderBook::summary()` |
+| `MarketStorage` | Sled trees for orders, trades, positions, order books and metadata (`open`, `open_temporary`, `store_order`, `store_trade`, `store_position`, query helpers, sequence numbers) |
+| `MarketEngineModule`, `MarketEngineConfig` | Module wrapper the orchestrator loads when built with the `market-engine` feature |
 
-## Order Types
+Order, trade and position types (`Order`, `OrderType`, `OrderSide`,
+`OrderStatus`, `Trade`, `Position`) live in the `eventindex-shared` crate.
 
-### Limit Orders
+## Order types
 
-Execute at specified price or better.
+`eventindex_shared::OrderType` has four variants:
 
-```json
-{
-  "order_type": "limit",
-  "price": 0.46,
-  "quantity": 50,
-  "time_in_force": "gtc"
+| Variant | Meaning |
+|---------|---------|
+| `Limit` | Order with a limit price (`Order.price = Some(p)`) |
+| `Market` | Order without a price (`Order.price = None`); matches at any resting price |
+| `IntervalClaim { range: IntervalRange }` | Claim on an outcome falling in `[lower_bound, upper_bound]` |
+| `EdgeStrike { strike: EdgeStrike }` | Claim on an outcome crossing `threshold` in a `StrikeDirection` (`Above` / `Below`) |
+
+Prices are integers (`u64`). There is no time-in-force handling (GTC, IOC,
+FOK) in the matching engine.
+
+## Matching
+
+`MatchingEngine::add_order(order)`:
+
+1. Looks up the surface's book. A buy walks the asks from the lowest price
+   up; a sell walks the bids from the highest price down. For an order with a
+   limit price, the walk stops at the first level that does not cross.
+2. Within a price level, resting orders fill in arrival order (FIFO). Each
+   fill produces a `Trade` at the resting order's price.
+3. Fully filled resting orders and empty price levels are removed.
+4. Any unfilled remainder of the incoming order rests on the book.
+5. Positions for both sides are updated: the buyer's quantity increases, the
+   seller's decreases (positions are signed), with a running average price.
+
+The resulting status is `Filled`, `PartiallyFilled { filled_quantity }` or,
+if nothing matched, `Pending`. `cancel_order(surface_id, order_id)` removes a
+resting order and marks it `Cancelled`.
+
+Read helpers: `get_order`, `get_order_book`, `get_position`,
+`get_best_bid`, `get_best_ask`, `get_mid_price`, `get_spread`.
+
+!!! warning "Known limitations"
+    - Matching runs against the flat per-surface bid/ask book; it does not
+      separate interval-claim and edge-strike markets when crossing orders,
+      even though `OrderBook` also tracks them per `MarketKey`.
+    - `[modules.market_engine]` settings (`tick_size`, `min_order_quantity`,
+      `max_order_quantity`, `order_timeout_secs`, `matching_interval_ms`) are
+      loaded into `MarketEngineConfig` but not yet enforced by the matching
+      engine.
+    - There is no self-trade prevention and no pre-trade compliance check
+      inside the engine; compliance is a separate step (see
+      [Compliance](compliance.md)).
+
+## Example
+
+```rust
+use chrono::Utc;
+use eventindex_shared::types::{Order, OrderSide, OrderStatus, OrderType};
+use market_engine::MatchingEngine;
+use uuid::Uuid;
+
+fn limit(hedger: &str, side: OrderSide, quantity: u64, price: u64) -> Order {
+    Order {
+        id: Uuid::new_v4(),
+        surface_id: "FDA-APPROVAL-XYZ-2025".to_string(),
+        hedger_id: hedger.to_string(),
+        side,
+        order_type: OrderType::Limit,
+        quantity,
+        price: Some(price),
+        timestamp: Utc::now(),
+        status: OrderStatus::Pending,
+    }
 }
+
+let mut engine = MatchingEngine::new();
+engine.add_order(limit("MM-001", OrderSide::Sell, 100, 48));
+
+let result = engine.add_order(limit("HEDGE-PHARMA-001", OrderSide::Buy, 60, 50));
+assert_eq!(result.trades.len(), 1);        // 60 filled at the resting price, 48
+assert_eq!(result.remaining_quantity, 0);
+assert_eq!(engine.get_best_ask(&"FDA-APPROVAL-XYZ-2025".to_string()), Some(48)); // 40 left
 ```
 
-**Time-in-Force Options:**
-
-| Value | Name | Behavior |
-|-------|------|----------|
-| `gtc` | Good-til-Cancelled | Remains until filled or cancelled |
-| `ioc` | Immediate-or-Cancel | Fill immediately, cancel remainder |
-| `fok` | Fill-or-Kill | Fill entirely or cancel completely |
-
-### Market Orders
-
-Execute immediately at best available price.
-
-```json
-{
-  "order_type": "market",
-  "quantity": 50
-}
-```
-
-!!! warning "Slippage"
-    Market orders may experience slippage in low-liquidity conditions. Consider using limit orders for large sizes.
-
-## Order Book Structure
-
-The order book maintains separate bid and ask queues for each interval:
-
-```
-Surface: temp-nyc-july
-Interval: 25-30
-
-BIDS (sorted high to low)     ASKS (sorted low to high)
-┌─────────────────────┐       ┌─────────────────────┐
-│ 0.46 x 100 (ord-1)  │       │ 0.48 x 75  (ord-4)  │
-│ 0.46 x 50  (ord-2)  │       │ 0.49 x 100 (ord-5)  │
-│ 0.45 x 200 (ord-3)  │       │ 0.50 x 150 (ord-6)  │
-└─────────────────────┘       └─────────────────────┘
-```
-
-### Price Levels
-
-Orders at the same price form a price level. Within a level, orders are sorted by time (FIFO).
-
-### Matching Algorithm
-
-```
-1. Incoming order arrives
-2. Check for crossing orders (bids >= asks)
-3. Match against resting orders:
-   a. Price priority (best price first)
-   b. Time priority (earliest order first)
-4. Execute matches, update quantities
-5. If order has remaining quantity:
-   - Limit: Add to book
-   - Market/IOC: Cancel remainder
-   - FOK: Already rejected if not fully filled
-```
-
-## Interval Trading
-
-Unlike traditional markets with single-price instruments, EventIndex trades on probability surfaces divided into intervals.
-
-### What is an Interval?
-
-An interval represents a range of possible outcomes:
-
-```
-Surface: NYC Temperature on July 4, 2024
-
-Intervals:
-  [0, 20)    - Below 20°C
-  [20, 25)   - 20-25°C
-  [25, 30)   - 25-30°C
-  [30, 100)  - Above 30°C
-```
-
-### Probability Constraint
-
-Probabilities across all intervals must sum to 1.0:
-
-```
-P(0-20) + P(20-25) + P(25-30) + P(30-100) = 1.0
-  0.05  +   0.20   +   0.45   +   0.30    = 1.0
-```
-
-### Trading Mechanics
-
-When you buy an interval:
-
-- **Win** if the outcome falls within the interval
-- **Payout** = 1.0 per contract
-- **Cost** = contract price (e.g., 0.45)
-- **Profit** = 1.0 - 0.45 = 0.55
-
-When you sell an interval:
-
-- **Win** if the outcome falls outside the interval
-- Equivalent to buying the complement
-
-## Order Lifecycle
-
-```mermaid
-stateDiagram-v2
-    [*] --> Pending: Submit
-    Pending --> Open: Accepted
-    Pending --> Rejected: Validation/Compliance Failed
-
-    Open --> PartiallyFilled: Partial Match
-    Open --> Filled: Full Match
-    Open --> Cancelled: User/System Cancel
-
-    PartiallyFilled --> Filled: Remaining Matched
-    PartiallyFilled --> Cancelled: User Cancel
-
-    Filled --> [*]
-    Cancelled --> [*]
-    Rejected --> [*]
-```
-
-### Order States
-
-| State | Description |
-|-------|-------------|
-| `pending` | Submitted, awaiting validation |
-| `open` | Validated, resting on book |
-| `partially_filled` | Some quantity matched |
-| `filled` | Fully executed |
-| `cancelled` | Removed (user or system) |
-| `rejected` | Failed validation |
-
-## Trade Execution
-
-When orders match, a trade is created:
-
-```json
-{
-  "trade_id": "trd-123456",
-  "surface_id": "temp-nyc-july",
-  "interval": {"lower": 25, "upper": 30},
-  "price": 0.46,
-  "quantity": 50,
-  "buyer_order_id": "ord-abc",
-  "seller_order_id": "ord-xyz",
-  "timestamp": "2024-07-01T12:00:00.123Z"
-}
-```
-
-### Trade Confirmation
-
-Both parties receive execution reports:
-
-```json
-{
-  "type": "execution_report",
-  "order_id": "ord-abc",
-  "trade_id": "trd-123456",
-  "status": "filled",
-  "fill_price": 0.46,
-  "fill_quantity": 50,
-  "remaining_quantity": 0
-}
-```
-
-## Performance
-
-### Benchmarks
-
-| Metric | Value |
-|--------|-------|
-| Order insert | < 1 μs |
-| Order match | < 5 μs |
-| Throughput | > 100k orders/sec |
-| Latency p99 | < 100 μs |
-
-### Lock-Free Design
-
-The order book uses atomic operations instead of locks:
-
-- **CAS (Compare-and-Swap)** for order insertion
-- **Atomic counters** for sequence numbers
-- **Wait-free reads** for market data
+The unit tests in `crates/market-engine/src/matching.rs` cover price
+priority, time priority, partial fills, market orders and cancellation.
 
 ## Configuration
 
-### Market Engine Settings
-
-```bash
-# Minimum price increment
-MARKET_ENGINE_TICK_SIZE=0.01
-
-# Order quantity limits
-MARKET_ENGINE_MIN_ORDER_QTY=1
-MARKET_ENGINE_MAX_ORDER_QTY=1000000
-
-# Order expiry
-MARKET_ENGINE_ORDER_TIMEOUT_SECS=86400
-
-# Matching cycle frequency
-MARKET_ENGINE_MATCHING_INTERVAL_MS=100
-```
-
-### Tick Size
-
-The tick size determines valid price increments:
-
-```
-Tick size: 0.01
-
-Valid prices: 0.01, 0.02, ..., 0.99
-Invalid: 0.015, 0.001, 1.00
-```
-
-## Error Handling
-
-### Order Rejection Reasons
-
-| Reason | Description |
-|--------|-------------|
-| `INVALID_PRICE` | Price outside valid range (0.01-0.99) |
-| `INVALID_QUANTITY` | Quantity outside limits |
-| `INVALID_INTERVAL` | Interval not defined for surface |
-| `SURFACE_CLOSED` | Trading halted or resolved |
-| `SELF_TRADE` | Would match against own order |
-| `COMPLIANCE_LIMIT` | Position/concentration limit exceeded |
-
-### Self-Trade Prevention
-
-Orders that would match against the same hedger's resting orders are:
-
-1. **Rejected** (default) - New order fails
-2. **Cancel oldest** - Resting order cancelled
-3. **Cancel newest** - Incoming order cancelled
-
-## Integration
-
-### Submitting Orders
-
-```python
-order = {
-    "surface_id": "temp-nyc-july",
-    "side": "buy",
-    "order_type": "limit",
-    "price": 0.46,
-    "quantity": 50,
-    "interval": {"lower": 25, "upper": 30}
-}
-
-result = client.submit_order("hedger-001", order)
-print(f"Order {result['order_id']}: {result['status']}")
-```
-
-### Monitoring Order Book
-
-```python
-# REST - snapshot
-market = client.get_market_data("temp-nyc-july")
-
-# WebSocket - real-time
-ws.subscribe("book:temp-nyc-july", lambda update:
-    print(f"Book update: {update}")
-)
-```
+The orchestrator builds `MarketEngineConfig` from `[modules.market_engine]`
+in `eventindex.toml`; see [Configuration](../getting-started/configuration.md).

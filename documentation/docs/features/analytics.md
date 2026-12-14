@@ -1,430 +1,111 @@
 # Analytics
 
-The Analytics module provides comprehensive market analysis, probability calculations, and data export capabilities.
-
-## Overview
-
-Key capabilities:
-
-- **Probability surfaces** - Real-time probability curves
-- **Trading heatmaps** - Activity visualization
-- **OHLCV data** - Standard market aggregations
-- **TWAP/VWAP** - Time and volume-weighted prices
-- **DuckDB queries** - Fast analytical queries
-- **Parquet export** - Data science workflows
-
-## Probability Surfaces
-
-### What is a Probability Surface?
-
-A probability surface shows the implied probability of each interval based on market prices:
-
-```
-Surface: temp-nyc-july
-
-Interval     Price    Implied Probability
-[0, 20)      0.05     5%
-[20, 25)     0.20     20%
-[25, 30)     0.45     45%
-[30, 100)    0.30     30%
-─────────────────────────────────
-Total                 100%
-```
-
-### API Access
-
-```http
-GET /api/v1/analytics/probability/temp-nyc-july
-```
-
-Response:
-
-```json
-{
-  "surface_id": "temp-nyc-july",
-  "timestamp": "2024-07-01T12:00:00Z",
-  "probabilities": [
-    {"interval": {"lower": 0, "upper": 20}, "probability": 0.05},
-    {"interval": {"lower": 20, "upper": 25}, "probability": 0.20},
-    {"interval": {"lower": 25, "upper": 30}, "probability": 0.45},
-    {"interval": {"lower": 30, "upper": 100}, "probability": 0.30}
-  ],
-  "expected_value": 26.5,
-  "variance": 25.3
-}
-```
-
-### Historical Probability
-
-```http
-GET /api/v1/analytics/probability/temp-nyc-july/history?from=2024-06-01&interval=1d
-```
-
-## Trading Heatmaps
-
-### Activity Heatmap
-
-Visualize trading activity by interval and time:
-
-```http
-GET /api/v1/analytics/heatmap/temp-nyc-july
-```
-
-Response:
-
-```json
-{
-  "surface_id": "temp-nyc-july",
-  "period": "24h",
-  "heatmap": [
-    {
-      "interval": {"lower": 25, "upper": 30},
-      "time_bucket": "2024-07-01T00:00:00Z",
-      "volume": 5000,
-      "trades": 120,
-      "intensity": 0.85
-    },
-    {
-      "interval": {"lower": 25, "upper": 30},
-      "time_bucket": "2024-07-01T01:00:00Z",
-      "volume": 3200,
-      "trades": 85,
-      "intensity": 0.62
-    }
-  ]
-}
-```
-
-### Price Movement Heatmap
-
-Shows price changes across intervals:
-
-```http
-GET /api/v1/analytics/heatmap/temp-nyc-july?type=price_change
-```
-
-## OHLCV Data
-
-Standard market data aggregations:
-
-### Query
-
-```http
-GET /api/v1/analytics/prices/temp-nyc-july/ohlcv?interval=1h&from=2024-07-01
-```
-
-Response:
-
-```json
-{
-  "surface_id": "temp-nyc-july",
-  "interval_spec": {"lower": 25, "upper": 30},
-  "candles": [
-    {
-      "timestamp": "2024-07-01T12:00:00Z",
-      "open": 0.45,
-      "high": 0.48,
-      "low": 0.44,
-      "close": 0.47,
-      "volume": 1500
-    },
-    {
-      "timestamp": "2024-07-01T13:00:00Z",
-      "open": 0.47,
-      "high": 0.49,
-      "low": 0.46,
-      "close": 0.48,
-      "volume": 1200
-    }
-  ]
-}
-```
-
-### Intervals
-
-| Interval | Description |
-|----------|-------------|
-| `1m` | 1 minute |
-| `5m` | 5 minutes |
-| `15m` | 15 minutes |
-| `1h` | 1 hour |
-| `4h` | 4 hours |
-| `1d` | 1 day |
-
-## TWAP / VWAP
-
-### Time-Weighted Average Price
-
-```http
-GET /api/v1/analytics/prices/temp-nyc-july/twap?from=2024-07-01T00:00:00Z&to=2024-07-01T12:00:00Z
-```
-
-Response:
-
-```json
-{
-  "surface_id": "temp-nyc-july",
-  "interval": {"lower": 25, "upper": 30},
-  "from": "2024-07-01T00:00:00Z",
-  "to": "2024-07-01T12:00:00Z",
-  "twap": 0.465,
-  "sample_count": 720
-}
-```
-
-### Volume-Weighted Average Price
-
-```http
-GET /api/v1/analytics/prices/temp-nyc-july/vwap?from=2024-07-01T00:00:00Z
-```
-
-Response:
-
-```json
-{
-  "surface_id": "temp-nyc-july",
-  "interval": {"lower": 25, "upper": 30},
-  "from": "2024-07-01T00:00:00Z",
-  "to": "2024-07-01T12:00:00Z",
-  "vwap": 0.468,
-  "total_volume": 15000
-}
-```
-
-## Volume Profile
-
-Distribution of volume across price levels:
-
-```http
-GET /api/v1/analytics/prices/temp-nyc-july/volume-profile
-```
-
-Response:
-
-```json
-{
-  "surface_id": "temp-nyc-july",
-  "interval": {"lower": 25, "upper": 30},
-  "period": "24h",
-  "profile": [
-    {"price": 0.44, "volume": 1200, "pct": 0.08},
-    {"price": 0.45, "volume": 2500, "pct": 0.17},
-    {"price": 0.46, "volume": 4000, "pct": 0.27},
-    {"price": 0.47, "volume": 3500, "pct": 0.23},
-    {"price": 0.48, "volume": 2800, "pct": 0.19},
-    {"price": 0.49, "volume": 1000, "pct": 0.06}
-  ],
-  "poc": 0.46,
-  "value_area_high": 0.48,
-  "value_area_low": 0.45
-}
-```
-
-## Correlation Analysis
-
-Cross-surface correlation:
-
-```http
-GET /api/v1/analytics/correlation?surfaces=temp-nyc-july,rain-nyc-july&period=30d
-```
-
-Response:
-
-```json
-{
-  "period": "30d",
-  "correlations": [
-    {
-      "surface_a": "temp-nyc-july",
-      "surface_b": "rain-nyc-july",
-      "correlation": -0.65,
-      "p_value": 0.001
-    }
-  ]
-}
-```
-
-## DuckDB Queries
-
-### Query Interface
-
-For advanced analytics, use SQL queries:
-
-```http
-POST /api/v1/analytics/query
-Content-Type: application/json
-
-{
-  "sql": "SELECT date_trunc('hour', timestamp) as hour, avg(price) as avg_price, sum(volume) as total_volume FROM trades WHERE surface_id = 'temp-nyc-july' AND timestamp > '2024-07-01' GROUP BY 1 ORDER BY 1"
-}
-```
-
-Response:
-
-```json
-{
-  "columns": ["hour", "avg_price", "total_volume"],
-  "rows": [
-    ["2024-07-01T00:00:00Z", 0.45, 1500],
-    ["2024-07-01T01:00:00Z", 0.46, 1200]
-  ],
-  "row_count": 24
-}
-```
-
-### Available Tables
-
-| Table | Description |
-|-------|-------------|
-| `trades` | All executed trades |
-| `quotes` | Quote snapshots |
-| `positions` | Position snapshots |
-| `resolutions` | Event resolutions |
-| `ohlcv_1m` | 1-minute candles |
-| `ohlcv_1h` | 1-hour candles |
-| `ohlcv_1d` | 1-day candles |
-
-### Query Limits
-
-| Limit | Value |
-|-------|-------|
-| Max rows returned | 10,000 |
-| Query timeout | 30 seconds |
-| Concurrent queries | 10 |
-
-## Parquet Export
-
-### Export Data
-
-Export data for external analysis:
-
-```http
-POST /api/v1/analytics/export
-Content-Type: application/json
-
-{
-  "surface_id": "temp-nyc-july",
-  "data_type": "trades",
-  "from": "2024-06-01",
-  "to": "2024-07-01",
-  "format": "parquet"
-}
-```
-
-Response:
-
-```json
-{
-  "export_id": "exp-123456",
-  "status": "processing",
-  "estimated_size_mb": 150
-}
-```
-
-### Download Export
-
-```http
-GET /api/v1/analytics/export/exp-123456/download
-```
-
-### Scheduled Exports
-
-Configure automatic exports:
-
-```json
-{
-  "schedule": "0 0 * * *",
-  "export_config": {
-    "data_types": ["trades", "ohlcv_1h"],
-    "surfaces": ["*"],
-    "format": "parquet",
-    "destination": "s3://bucket/exports/"
-  }
-}
-```
-
-## Real-Time Analytics
-
-### WebSocket Subscription
-
-```javascript
-ws.subscribe('analytics:temp-nyc-july', (update) => {
-  console.log('Probability update:', update.probabilities);
-  console.log('VWAP:', update.vwap);
-});
-```
-
-### Update Types
-
-| Type | Frequency | Content |
-|------|-----------|---------|
-| `probability` | Every trade | Updated probabilities |
-| `vwap` | Every trade | Running VWAP |
-| `volume` | 1 second | Volume counters |
-| `heatmap` | 1 minute | Activity intensity |
-
-## Python Integration
-
-### Using Pandas
-
-```python
-import pandas as pd
-import requests
-
-# Fetch OHLCV data
-response = requests.get(
-    'http://localhost:8080/api/v1/analytics/prices/temp-nyc-july/ohlcv',
-    params={'interval': '1h', 'from': '2024-07-01'}
-)
-data = response.json()
-
-# Convert to DataFrame
-df = pd.DataFrame(data['candles'])
-df['timestamp'] = pd.to_datetime(df['timestamp'])
-df.set_index('timestamp', inplace=True)
-
-# Calculate indicators
-df['sma_20'] = df['close'].rolling(20).mean()
-df['volatility'] = df['close'].pct_change().rolling(20).std()
-```
-
-### Reading Parquet
-
-```python
-import pyarrow.parquet as pq
-
-# Read exported data
-table = pq.read_table('/exports/temp-nyc-july-trades.parquet')
-df = table.to_pandas()
-
-# Analyze
-print(f"Total trades: {len(df)}")
-print(f"Total volume: {df['volume'].sum()}")
-print(f"Average price: {df['price'].mean():.4f}")
-```
-
-## Configuration
-
-### Analytics Settings
+Market analytics for event-risk surfaces live in two crates:
+
+- **`analytics`**: price storage behind the `AnalyticsStore` trait, OHLCV,
+  TWAP/VWAP, volume profiles, cross-surface correlation, implied-probability
+  curves and delta-of-delay heatmaps. The terminal API's
+  `/api/v1/analytics/*` routes are served from this crate.
+- **`data-engine`**: Parquet export and DuckDB queries over exported files,
+  plus system-state snapshots, for server-side pipelines.
+
+!!! note "Sample data"
+    `eventindex-api` serves analytics from an in-memory `MemoryStore` seeded
+    with 100 simulated price observations each for `FDA-DRUG-001` and
+    `CPI-2024-Q1` (source `sim-venue`). These ids differ from the portfolio
+    surfaces under `/api/v1/surfaces`. There is no live market feed.
+
+## REST endpoints
+
+All routes are `GET` and return the standard
+`{ "success", "data" | "error", "timestamp" }` envelope. The authoritative
+contract is
+[`openapi/eventindex.openapi.yaml`](../integrations/openapi.md).
+
+| Path | Returns | Query parameters |
+|------|---------|------------------|
+| `/api/v1/analytics/prices/{surface_id}` | Price history (`prices`, `from`, `to`, `count`) | `from`, `to`, `lookback_hours` |
+| `/api/v1/analytics/prices/{surface_id}/latest` | Latest observation | none |
+| `/api/v1/analytics/prices/{surface_id}/ohlcv` | OHLCV bars | time range, `resolution` |
+| `/api/v1/analytics/prices/{surface_id}/twap` | TWAP as a number | time range |
+| `/api/v1/analytics/prices/{surface_id}/vwap` | VWAP as a number | time range |
+| `/api/v1/analytics/prices/{surface_id}/volume-profile` | Volume profile, 20 price buckets | time range |
+| `/api/v1/analytics/probability/{surface_id}` | Implied probability curve | `resolution_date` (required), `surface_type` |
+| `/api/v1/analytics/heatmap/{surface_id}` | Delta-of-delay heatmap | `resolution_date` (required), `surface_type` |
+| `/api/v1/analytics/correlation` | Correlation matrix | `surfaces` (comma-separated, at least two), time range |
+| `/api/v1/analytics/stats` | Store statistics | none |
+
+Time range: `from` and `to` are RFC 3339 timestamps; `to` defaults to now
+and, when `from` is absent, the window is the last `lookback_hours` hours
+(default 24).
+
+`resolution` for OHLCV is one of `second`, `minute` (default), `5min`,
+`15min`, `hour`, `4hour`, `day`, `week`. `surface_type` is one of `fda`,
+`clinical`, `earnings`, `economic`, `regulatory`; anything else uses a
+generic model.
 
 ```bash
-# Storage paths
-PARQUET_EXPORT_PATH=./data/parquet
-
-# DuckDB
-DUCKDB_PATH=./data/analytics.db
-DUCKDB_MEMORY_LIMIT_GB=4
-
-# Retention
-ANALYTICS_RETENTION_DAYS=365
-OHLCV_RETENTION_DAYS=730
+curl -s "localhost:8080/api/v1/analytics/prices/FDA-DRUG-001/ohlcv?resolution=5min"
+curl -s "localhost:8080/api/v1/analytics/prices/FDA-DRUG-001/vwap?lookback_hours=6"
+curl -s "localhost:8080/api/v1/analytics/correlation?surfaces=FDA-DRUG-001,CPI-2024-Q1"
+curl -s "localhost:8080/api/v1/analytics/probability/FDA-DRUG-001?resolution_date=2026-06-30T00:00:00Z&surface_type=fda"
 ```
 
-## Metrics
+Handler errors (for example a bad `resolution`, an unparsable
+`resolution_date`, fewer than two correlation surfaces, or no latest price)
+return HTTP 404 with an error envelope.
 
-| Metric | Description |
-|--------|-------------|
-| `analytics_queries_total` | Total queries executed |
-| `analytics_query_latency_ms` | Query execution time |
-| `analytics_export_size_bytes` | Export file sizes |
-| `analytics_probability_updates` | Probability recalculations |
+## Probability curves
+
+`ProbabilityCalculator` turns market prices into a `ProbabilityCurve`:
+current `implied_probability`, a 95% confidence band
+(`confidence_lower`/`confidence_upper`), `days_to_resolution`, and
+`curve_points` projecting the probability forward. Methods
+(`ProbabilityMethod`): `MarketPrice`, `VWAPAdjusted`, `Bayesian`, `Ensemble`,
+exposed as `calculate_from_price`, `calculate_from_vwap`,
+`calculate_bayesian`, `calculate_ensemble` and the store-backed
+`calculate_from_store`.
+
+```rust
+use analytics::ProbabilityCalculator;
+use chrono::{Duration, Utc};
+
+let calc = ProbabilityCalculator::default();
+let curve = calc.calculate_from_price("FDA-DRUG-001", 0.65, Utc::now() + Duration::days(30), Some(0.15));
+println!("{:.1}%", curve.implied_probability * 100.0);
+```
+
+## Delta-of-delay heatmaps
+
+`HeatmapGenerator` models how probability and dollar impact change if an
+event's resolution slips. Each `HeatmapCell` has `delay_days`, `delta`
+(change in probability), `dollar_impact` and `confidence`; the
+`DeltaHeatmap` also reports `max_delta`, `min_delta` and `avg_delta`.
+`HeatmapConfig` defaults to delays of up to 90 days in 7-day steps. The
+`SurfaceType` (`FDAApproval`, `ClinicalTrial`, `Earnings`, `EconomicData`,
+`Regulatory`, `Generic`) selects the delay model.
+
+## Storage backends
+
+| Backend | Notes |
+|---------|-------|
+| `MemoryStore` | Default (`memory-backend` feature); used by `eventindex-api` |
+| `DuckDBStore` | Behind the `duckdb-backend` feature; `open(path)` or `in_memory()`, with `export_to_parquet(table, path)` |
+
+`AnalyticsPipeline` / `StreamProcessor` process price streams into a store.
+
+## Parquet and DuckDB (`data-engine`)
+
+- `ParquetExporter` writes trades, orders and positions to Parquet
+  (`export_trades`, `export_orders`, `export_positions`).
+- `AnalyticsEngine` opens DuckDB over a Parquet directory
+  (`register_parquet`, `register_parquet_glob`, `query_json`) and provides
+  canned queries: `trade_volume_by_surface`, `trade_volume_by_hour`,
+  `top_traders`, `order_fill_rates`, `order_latency_stats`,
+  `position_summary`, `hedger_positions`, `risk_metrics`.
+- `SnapshotManager` writes, lists, loads and verifies (`verify_snapshot`)
+  rkyv-serialised system-state snapshots.
+
+There is no HTTP endpoint for ad-hoc SQL or exports. To analyse the
+terminal API's data in DuckDB or Parquet from Python, use the SDK helpers in
+[Python SDK & DuckDB](../integrations/python.md).

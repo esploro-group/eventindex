@@ -1,13 +1,13 @@
 # Quickstart
 
 Run the terminal API and the MCP server locally, against the bundled demo
-dataset. Everything below was run against the current `main`.
+dataset.
 
 !!! note "Demo dataset"
     `eventindex-api` and `eventindex-mcp` start with one hedger
     (`HEDGE-PHARMA-001`), five surfaces and three market snapshots held in
     memory. Order endpoints acknowledge tickets but do not route them to any
-    venue.
+    venue; venue connectivity in EventIndex is simulated.
 
 ## 1. Build
 
@@ -64,7 +64,7 @@ uv run --with ./sdk/python --with duckdb examples/python/treasury_report.py
 ## Docker
 
 ```bash
-docker run -p 8080:8080 ghcr.io/esploro-group/eventindex:latest
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/esploro-group/eventindex:latest
 ```
 
-Images are published by CI from `main`; see [Installation](installation.md).
+See [Installation](installation.md) for the published images.

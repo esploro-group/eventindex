@@ -1,295 +1,190 @@
 # Modules
 
-EventIndex consists of 20 crates organized into functional layers.
+The workspace has 21 crates under `crates/`. This page says what each one
+contains today and whether a binary uses it.
 
-## Core Infrastructure
+## Binaries and runtime
 
 ### eventindex-core
 
-The system orchestrator responsible for:
+The `eventindex` orchestrator binary. It loads and validates `eventindex.toml`
+(see [Configuration](../getting-started/configuration.md)), builds the Ed25519
+`KeyManager`, constructs the modules named in `--features`, starts them, runs a
+periodic health check and an in-process message router, and stops them on
+Ctrl+C.
 
-- Module lifecycle management (start, stop, health checks)
-- Configuration loading and validation
-- System-wide coordination
-- Graceful shutdown handling
+Cargo features (one per optional module): `market-engine`,
+`compliance-router`, `oracle`, `data-engine`, `api-gateway`, `audit`,
+`reporting`. The default is `orchestrator` only.
 
-```rust
-// Example: Starting the orchestrator
-let mut orchestrator = Orchestrator::new(config)?;
-orchestrator.start().await?;
+```bash
+cargo run -p eventindex-core --features market-engine,compliance-router -- \
+  --config eventindex.toml --features market-engine,compliance-router
 ```
 
-### shared
-
-Common types and traits used across all modules:
-
-- `Module` trait for lifecycle management
-- `HealthStatus` for health checking
-- Common error types
-- Utility functions
-
-### messaging
-
-Internal message bus built on NNG (nanomsg-next-gen):
-
-- Request/Reply patterns
-- Pub/Sub for broadcasts
-- Reliable delivery with retries
-- Zero-copy message passing
-
-**Supported Patterns:**
-
-| Pattern | Use Case |
-|---------|----------|
-| REQ/REP | Synchronous queries |
-| PUB/SUB | Event broadcasts |
-| PUSH/PULL | Work distribution |
-
-## Trading Layer
-
-### market-engine
-
-High-performance order matching engine:
-
-- Lock-free order book implementation
-- Price-time priority matching
-- Support for limit, market, IOC, FOK orders
-- Interval-based trading on probability surfaces
-
-**Key Components:**
-
-- `OrderBook` - Price-level management
-- `MatchingEngine` - Order matching logic
-- `OrderRouter` - Order distribution
-
-### liquidity
-
-Market maker integration and quote management:
-
-- Lua scripting for custom quoting logic
-- WASM module support
-- Quote band validation
-- Inventory monitoring
-
-**Scripting Example (Lua):**
-
-```lua
-function generate_quote(request)
-    local mid = (request.best_bid + request.best_ask) / 2
-    local spread = 0.02
-    return {
-        bid_price = mid - spread / 2,
-        ask_price = mid + spread / 2,
-        bid_quantity = 100,
-        ask_quantity = 100
-    }
-end
-```
-
-### compliance-router
-
-Risk management and compliance enforcement:
-
-- Position limits per participant
-- Concentration limits
-- Daily volume limits
-- Pre-trade risk checks
-
-### broker-api
-
-Broker integration layer:
-
-- Rate limiting per client
-- Session management
-- Order routing
-- Execution reporting
-
-## Data & Resolution
-
-### oracle
-
-Event resolution and dispute handling:
-
-- Multi-source data aggregation
-- Confidence scoring
-- Dispute windows with escalation
-- Cryptographic attestation
-
-**Resolution Flow:**
-
-```
-Data Feed → Aggregation → Confidence Check → Resolution → Dispute Window → Final
-```
-
-### data-engine
-
-Analytics database and export functionality:
-
-- DuckDB for OLAP queries
-- Parquet export for archival
-- Time-series aggregations
-- Query optimization
-
-### analytics
-
-Market analytics and metrics:
-
-- Probability surface calculation
-- Trading heatmaps
-- OHLCV aggregation
-- TWAP/VWAP calculations
-- Correlation analysis
-
-### fpa
-
-Fair Price Algorithm:
-
-- Monte Carlo simulation
-- Option pricing models
-- Greeks calculation
-- Optimizer for portfolio hedging
-
-### reporting
-
-Report generation:
-
-- Position reports
-- P&L statements
-- Compliance reports
-- Audit exports
-
-## Integration Layer
+The first `--features` is Cargo's (what gets compiled); the second is the
+binary's (what gets started).
 
 ### api-gateway
 
-HTTP/WebSocket API for external clients:
+The terminal REST API library and the `eventindex-api` binary: axum routers
+(`create_router`, `create_analytics_router`, `create_combined_router`),
+`PortfolioService` with the demo dataset, CRR calculations, and analytics
+handlers backed by `analytics::MemoryStore`. It also contains an unwired
+`auth` module (see [Authentication](../api/authentication.md)). Routes are
+listed in [REST API](../api/rest-api.md).
 
-- REST endpoints for trading operations
-- WebSocket for real-time updates
-- Session-based authentication
-- Role-based access control
+### mcp-server
 
-**Endpoints:**
+The `eventindex-mcp` binary: an MCP server over stdio, built on `rmcp`, with
+nine read-only tools backed by `api-gateway`, `compliance-router` and `fpa`.
+See [MCP server](../integrations/mcp.md).
 
-| Category | Base Path |
-|----------|-----------|
-| Portfolio | `/api/v1/portfolio/:hedger_id` |
-| Orders | `/api/v1/portfolio/:hedger_id/orders` |
-| Surfaces | `/api/v1/surfaces` |
-| Analytics | `/api/v1/analytics` |
+### shared
 
-### venue-gateway
+Types used across crates (orders, surfaces, positions, hedgers, messages),
+`EventIndexError`, the async `Module` lifecycle trait and `HealthStatus`, and
+Ed25519 key handling (`KeyManager`, `EventIndexKeypair`).
 
-External venue connectivity:
+### messaging
 
-- Kalshi integration
-- Polymarket integration
-- Order routing to external venues
-- Position reconciliation
+Request/reply and pub/sub channel wrappers over NNG (`ChannelBuilder`,
+`ReqClient`, `RepServer`, `Publisher`, `Subscriber`) and a module registry. No
+other crate depends on it yet; the orchestrator currently routes messages
+over in-process Tokio channels.
 
-**Adapter Pattern:**
+## Trading and risk
 
-```rust
-trait VenueAdapter {
-    async fn submit_order(&self, order: Order) -> Result<OrderId>;
-    async fn cancel_order(&self, order_id: OrderId) -> Result<()>;
-    async fn get_positions(&self) -> Result<Vec<Position>>;
-}
-```
+### market-engine
 
-## Specialized Modules
+`MatchingEngine` with price-time priority, `OrderBook` / `MarketOrderBook`
+price levels, and `MarketStorage` persisting orders, trades and positions to
+Sled. Order types are `Limit`, `Market`, `IntervalClaim` and `EdgeStrike`. See
+[Market Engine](../features/market-engine.md).
 
-### rwa-insurance
+### compliance-router
 
-Real-world asset insurance module:
-
-- NOAA weather data integration
-- ISO energy data feeds
-- Port authority data
-- Insurance pricing models
-
-### mm-capital
-
-Market maker capital management:
-
-- Capital allocation
-- Position sizing
-- Risk attribution
-- P&L tracking
-
-### enterprise-pilots
-
-Enterprise pilot features:
-
-- Custom integrations
-- Pilot-specific configurations
-- Feature toggles
-- A/B testing support
-
-## Quality & Testing
+Pre-trade compliance: `PolicyGraph` (blocked taxonomies, jurisdiction rules,
+position limits, MNPI settings) and `ComplianceChecker`, which returns a
+`ComplianceResult` with violations, warnings and required attestations. See
+[Compliance](../features/compliance.md).
 
 ### eqc
 
-Equivalence checking and property-based testing:
+Event Qualification Committee workflow: surface proposals
+(`SurfaceProposal`), staged evaluation, committee votes and quorum, approved
+surfaces and an audit trail, stored in Sled (`EQCStorage`). The compliance
+checker takes EQC approval as an input (`SurfaceInfo::is_eqc_approved`); the
+two crates are not linked directly.
 
-- State machine verification
-- Invariant checking
-- Fuzz testing support
+### liquidity
+
+Market-maker tooling: `LuaMMEngine` for Lua quoting strategies, `QuoteValidator`
+and quote bands, `InventoryMonitor` with limits, and `MarketSurveillance`
+alerts. See [Liquidity](../features/liquidity.md).
+
+### mm-capital
+
+Data model and logic for a market-maker programme: tiers, quote bands,
+inventory limits (`InventoryManager`), rebate calculation (`RebateEngine`) and
+daily P&L tracking.
+
+### venue-gateway
+
+Venue connectivity abstractions: the `VenueAdapter` trait (connect, submit,
+cancel, modify, market data, positions, reconciliation), `FIXAdapter` and
+`RESTAdapter` implementations, an `OrderRouter` with routing rules, and a
+`MarketDataNormalizer`. **Connectivity is simulated**: the adapters do not
+open network connections, and no real venue is integrated.
+
+### broker-api
+
+Library for managing third-party API clients: client permissions, a
+`RateLimiter` (sliding window of request timestamps), a `WebhookManager` with retries, and usage metrics. It
+does not serve HTTP.
+
+## Resolution, audit and data
+
+### oracle
+
+`OracleFeed` submissions (optionally Ed25519-signed with `OracleSigner`),
+`FeedAggregator` with confidence scoring, a three-stage dispute process
+(automated, panel, arbitrator) and Sled storage. See
+[Oracle System](../features/oracle.md).
+
+### audit
+
+`AuditLedger`: a Sled-backed, hash-chained event log with Ed25519 signatures,
+queries by actor, surface or time range, chain verification and JSON export.
+
+### analytics
+
+`AnalyticsStore` trait with in-memory and DuckDB (`duckdb-backend` feature)
+backends; OHLCV, TWAP/VWAP, volume profiles, correlation, implied probability
+curves (`ProbabilityCalculator`) and delta-of-delay heatmaps
+(`HeatmapGenerator`). See [Analytics](../features/analytics.md).
+
+### data-engine
+
+Parquet export of orders, trades and positions (`ParquetExporter`), DuckDB
+queries over them (`AnalyticsEngine`), and versioned system snapshots
+(`SnapshotManager`).
+
+### reporting
+
+Regulatory-style reports (compliance activity, position concentration, large
+trader) with CSV, JSON and XML export.
+
+### fpa
+
+FP&A forecasting: `ForecastingScenario`, `MonteCarloEngine` (budget-at-risk,
+VaR/CVaR), `HedgeOptimizer` and `WhatIfAnalyzer`. Used by the MCP
+`simulate_hedge_scenario` tool.
+
+### rwa-insurance
+
+Parametric triggers (hurricane, outage, congestion, temperature,
+precipitation), payout formulas, policies and claims. Its data-feed clients
+(`NOAAClient`, `ISOClient`, `PortAuthorityClient`) return **simulated sample
+data**; they do not call external services.
+
+### enterprise-pilots
+
+Data model for tracking pilot deployments: environments, surface
+configuration, success criteria and milestones, feedback, and a
+`PilotMonitor` for metrics and alerts. Library only.
+
+## Tests
 
 ### integration-tests
 
-End-to-end integration tests:
+Cross-crate tests and fixtures: oracle dispute workflows, liquidity load
+tests and a market-maker simulation, plus Criterion benches
+(`benches/liquidity_bench.rs`, `benches/oracle_bench.rs`). See
+[Testing](../development/testing.md).
 
-- Load testing fixtures
-- Market simulation
-- Oracle dispute scenarios
-- Compliance rule testing
-
-## Module Dependencies
+## Dependency overview
 
 ```mermaid
 graph TD
     CORE[eventindex-core] --> SHARED[shared]
-    CORE --> MSG[messaging]
+    CORE -.optional.-> ME[market-engine]
+    CORE -.optional.-> CR[compliance-router]
+    CORE -.optional.-> OR[oracle]
+    CORE -.optional.-> DE[data-engine]
+    CORE -.optional.-> GW[api-gateway]
+    CORE -.optional.-> AU[audit]
+    CORE -.optional.-> RP[reporting]
 
-    ME[market-engine] --> SHARED
-    ME --> MSG
-
-    OR[oracle] --> SHARED
-    OR --> MSG
-
-    LQ[liquidity] --> SHARED
-    LQ --> MSG
-    LQ --> ME
-
-    CR[compliance-router] --> SHARED
-    CR --> MSG
-
-    AN[analytics] --> SHARED
-    AN --> DE[data-engine]
-
-    GW[api-gateway] --> SHARED
     GW --> ME
-    GW --> AN
-
-    VG[venue-gateway] --> SHARED
-    VG --> MSG
+    GW --> AN[analytics]
+    GW --> EQC[eqc]
+    AN --> EQC
+    FPA[fpa] --> AN
+    LQ[liquidity] --> ME
+    MCP[mcp-server] --> GW
+    MCP --> CR
+    MCP --> FPA
 ```
 
-## Feature Flags
-
-Enable modules at compile time:
-
-```toml
-[features]
-default = ["market-engine", "oracle", "compliance"]
-full = ["market-engine", "oracle", "compliance", "analytics", "liquidity"]
-analytics = ["data-engine", "duckdb"]
-liquidity = ["mlua", "wasmtime"]
-```
-
-Build with specific features:
-
-```bash
-cargo build --release --features "full"
-```
+Every crate also depends on `shared`.

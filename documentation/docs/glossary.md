@@ -1,297 +1,192 @@
 # Glossary
 
-Key terms and concepts used in EventIndex.
+Terms used in EventIndex and in this documentation.
 
-## Trading Terms
+## Hedging
 
-### Interval
+### Bona fide hedger
 
-A range of possible outcomes for an event contract. For example, in a temperature event, intervals might be `[0, 20)`, `[20, 25)`, `[25, 30)`, `[30, 100)`.
+A business transferring event-timing risk that already sits in its budget or
+plan, such as a treasury or risk team protecting against a delayed regulatory
+decision. EventIndex is built for bona fide hedgers. In the compliance
+policy these are hedgers with tier `Tier1`.
 
-**Properties:**
-- Intervals are non-overlapping
-- Cover the entire outcome space
-- Probabilities must sum to 1.0
+### Hedger
+
+An account whose portfolio EventIndex tracks, identified by a `hedger_id`
+(for example `HEDGE-PHARMA-001` in the demo dataset). A hedger has a type
+(`Enterprise`, `MarketMaker`, `Institution`) and a tier (`Tier1` bona fide
+hedgers, `Tier2` liquidity providers, `Tier3` read-only observers).
 
 ### Surface
 
-A tradeable event contract representing a single event with multiple possible outcomes (intervals). Named because probabilities across intervals form a "probability surface."
+An event-risk contract on a dated event: a regulatory decision, a macro
+release or an infrastructure event. Examples from the demo dataset:
+`FDA-APPROVAL-XYZ-2025`, `FED-RATE-MAR-2025`, `CPI-PRINT-Q1-2025`. Surface
+categories are `Regulatory`, `Macro`, `Infrastructure`, `Commodity`,
+`Corporate` and `Technology`.
 
-**Example:** "NYC Temperature on July 4, 2024" is a surface with temperature range intervals.
+### Interval claim
 
-### Order Book
+An order or position on a range of outcomes for a surface (`IntervalRange`
+with `lower_bound` and `upper_bound`).
 
-A record of all open buy and sell orders for a specific interval, organized by price level. Each interval on a surface has its own order book.
+### Edge strike
 
-### Bid
+An order or position on whether an outcome lands above or below a threshold
+(`EdgeStrike` with `threshold` and `direction` `Above` or `Below`).
 
-An order to buy contracts. The buyer profits if the outcome falls within the purchased interval.
+### Unhedged exposure
 
-### Ask (Offer)
+A budget risk the hedger has identified but not yet covered: an estimated
+impact, a probability, a risk date, a priority and optionally a recommended
+surface to hedge it with.
 
-An order to sell contracts. The seller profits if the outcome falls outside the sold interval.
+### CRR (calendar-risk reduction)
 
-### Spread
+The share of event-timing risk a hedger's positions remove, shown on the CRR
+dashboard (`GET /api/v1/portfolio/{hedger_id}/crr`) alongside hedged versus
+unhedged exposure and hedge cost.
 
-The difference between the best ask (lowest sell price) and best bid (highest buy price). A tighter spread indicates more liquidity.
+### Hedge ratio
 
-```
-Best Bid: 0.45
-Best Ask: 0.48
-Spread: 0.03 (3 cents)
-```
+For a position, the percentage of the related exposure that is hedged.
 
-### Fill
+### Routing controls
 
-When an order matches and a trade executes. An order can be:
-- **Fully filled**: Complete quantity matched
-- **Partially filled**: Some quantity matched, remainder open
+Per-hedger limits and preferences for order routing: whether venue routing is
+enabled, maximum order and daily notional, approved venues and auto-hedge
+settings. Venue connectivity is simulated.
 
-## Order Types
+## Markets
 
-### Limit Order
+### Order book
 
-An order to buy or sell at a specific price or better. Rests on the order book if not immediately matched.
+Resting buy and sell orders for a market, grouped by price level.
 
-### Market Order
+### Price-time priority
 
-An order to buy or sell immediately at the best available price. May experience slippage in low-liquidity conditions.
+Matching rule used by `market-engine`: better prices match first; at the same
+price, earlier orders match first.
 
-### IOC (Immediate-or-Cancel)
+### Limit order / market order
 
-Fill as much as possible immediately, cancel any unfilled portion.
+A limit order trades at its price or better and rests on the book if
+unmatched. A market order trades against the best available prices.
 
-### FOK (Fill-or-Kill)
+### Time in force
 
-Fill the entire order immediately or cancel completely. No partial fills allowed.
+How long an order stays active. The REST API accepts `GTC` (good till
+cancelled), `Day`, `IOC` (immediate or cancel) and `FOK` (fill or kill) on
+order tickets; the reference server acknowledges tickets without executing
+them.
 
-### GTC (Good-til-Cancelled)
+### Implied probability
 
-Order remains active until filled or explicitly cancelled.
+The market-implied likelihood of an outcome, derived from prices.
+`analytics::ProbabilityCalculator` produces implied probability curves over
+time.
 
-## Position Terms
+### Delta-of-delay heatmap
 
-### Long Position
+A grid showing how implied probability and dollar impact change if an event
+resolves some number of days later than expected
+(`analytics::HeatmapGenerator`).
 
-Owning contracts for an interval. You profit if the outcome falls within that interval.
+### OHLCV, TWAP, VWAP, volume profile
 
-### Short Position
+Open/high/low/close/volume bars; time-weighted and volume-weighted average
+price; distribution of volume across price buckets.
 
-Having sold contracts for an interval. You profit if the outcome falls outside that interval.
+## Liquidity
 
-### Net Position
+### Market maker
 
-The total contracts held, calculated as:
-```
-Net Position = Long Contracts - Short Contracts
-```
+A participant that quotes both sides of a market to provide liquidity.
 
-### Notional Value
+### Quote band
 
-The total economic value of a position:
-```
-Notional = Quantity × Price
-```
-
-### Unrealized P&L
-
-Profit or loss on open positions based on current market prices. Not yet realized until position is closed.
-
-### Realized P&L
-
-Profit or loss from closed trades. Locked in when position is closed.
-
-## Risk Terms
-
-### Position Limit
-
-Maximum number of contracts a participant can hold for a single surface.
-
-### Concentration Limit
-
-Maximum percentage of a portfolio that can be exposed to a single surface.
-
-### Margin
-
-Capital required to hold positions:
-- **Initial Margin**: Required to open a position
-- **Maintenance Margin**: Minimum to maintain a position
-
-### Margin Call
-
-When equity falls below maintenance margin, requiring additional capital or position reduction.
-
-## Resolution Terms
-
-### Oracle
-
-The system responsible for determining event outcomes and triggering settlement.
-
-### Resolution
-
-The process of determining the winning interval based on the actual outcome of the event.
-
-### Dispute
-
-A challenge to a proposed resolution, requiring review and potential correction.
-
-### Dispute Window
-
-A time period after resolution proposal during which participants can file disputes.
-
-### Settlement
-
-The process of calculating and distributing payouts after resolution:
-- Winning positions receive $1.00 per contract
-- Losing positions receive $0.00 per contract
-
-## Market Making Terms
-
-### Market Maker
-
-A participant who provides liquidity by continuously quoting bid and ask prices.
-
-### Quote
-
-A two-sided price (bid and ask) submitted by a market maker.
-
-### Quote Band
-
-Validation rules defining acceptable quote prices and sizes.
+Rules a market maker's quotes must satisfy (for example maximum spread and
+minimum size), enforced by `QuoteValidator`.
 
 ### Inventory
 
-A market maker's current position, which they manage by adjusting quotes.
+A market maker's net position, monitored against limits by `InventoryMonitor`.
 
-### Skew
+## Compliance and governance
 
-Adjusting bid/ask prices based on inventory to encourage offsetting trades.
+### Taxonomy
 
-## Analytics Terms
+A surface's subject classification. Some taxonomies are blocked outright; the
+default policy blocks `sports`, `entertainment`, `gaming`, `elections` and
+`celebrity`.
 
-### Probability Curve
+### Jurisdiction rule
 
-The implied probability distribution across all intervals, derived from market prices.
+Per-country policy (ISO 3166-1 alpha-2 code, for example `US` or `GB`):
+whether retail and institutional participation is allowed, required
+disclosures and a multiplier on position limits.
 
-### Heatmap
+### MNPI
 
-A visualization showing trading activity intensity across intervals and time periods.
+Material non-public information. Covered roles (by default `executive`,
+`insider`, `board_member`) must attest that they are not trading on MNPI.
 
-### OHLCV
+### EQC (Event Qualification Committee)
 
-Open, High, Low, Close, Volume - standard market data aggregation format.
+The committee workflow in the `eqc` crate that reviews and approves surfaces
+before they can be traded.
 
-### TWAP
+### Pre-trade check
 
-Time-Weighted Average Price - average price over a time period, weighted equally by time.
+`ComplianceChecker::check`: validation of an order against the compliance
+policy before it is accepted.
 
-### VWAP
+### Audit ledger
 
-Volume-Weighted Average Price - average price weighted by trade volume. More representative of actual execution prices.
+The `audit` crate's hash-chained, Ed25519-signed event log.
 
-### Volume Profile
+## Resolution
 
-Distribution of trading volume across price levels.
+### Oracle
 
-## Technical Terms
+The component that collects outcome data from feeds, aggregates it with a
+confidence score and proposes a resolution.
 
-### Sled
+### Dispute ladder
 
-An embedded key-value database used for hot (frequently accessed) storage.
+The stages a disputed resolution moves through: automated, panel, then
+arbitrator. By default an automated resolution can be disputed for 24 hours
+and a panel resolution for 48 hours; arbitrator decisions are final.
 
-### DuckDB
+## Technical
 
-An embedded analytical database used for OLAP (analytical) queries.
-
-### Parquet
-
-A columnar file format used for archiving data and data science workflows.
-
-### NNG
-
-Nanomsg-next-gen, a high-performance messaging library used for internal module communication.
-
-### Ed25519
-
-An elliptic curve digital signature algorithm used for cryptographic signing.
-
-### WASM
-
-WebAssembly, a portable binary format used for high-performance market maker strategies.
-
-## Compliance Terms
-
-### Pre-Trade Check
-
-Validation performed before order submission to ensure compliance with limits.
-
-### Audit Trail
-
-A complete, immutable record of all trading activity for regulatory compliance.
-
-### Halt
-
-A suspension of trading activity, either for a specific participant or the entire surface.
-
-### Liquidation
-
-Forced closing of positions when a participant fails to meet margin requirements.
-
-## API Terms
-
-### REST
-
-Representational State Transfer - the HTTP-based API for synchronous operations.
-
-### WebSocket
-
-A persistent connection protocol for real-time updates and streaming data.
-
-### Bearer Token
-
-An authentication credential included in request headers.
-
-### Rate Limiting
-
-Restricting the number of API requests per time period to prevent abuse.
-
-## Module Terms
-
-### Crate
-
-A Rust package. EventIndex consists of multiple crates in a workspace.
-
-### Module
-
-A functional component of EventIndex (e.g., Market Engine, Oracle, Compliance Router).
-
-### Orchestrator
-
-The central coordinator that manages module lifecycle and communication.
-
-### Gateway
-
-A component that handles external communication (API Gateway, Venue Gateway).
+| Term | Meaning |
+|---|---|
+| Crate | A Rust package; EventIndex is a workspace of 21 crates. |
+| Module | A crate the orchestrator can start, implementing the `Module` lifecycle trait. |
+| Orchestrator | The `eventindex` binary that starts and health-checks modules. |
+| MCP | Model Context Protocol; `eventindex-mcp` exposes EventIndex tools to AI clients over stdio. |
+| Sled | Embedded key-value store used by several crates for local persistence. |
+| DuckDB | Embedded analytical database used by `analytics` and `data-engine`. |
+| Parquet | Columnar file format used for exports. |
+| NNG | Nanomsg-next-gen messaging library wrapped by the `messaging` crate. |
+| Ed25519 | Signature scheme used for oracle feeds, audit events and key management. |
 
 ## Abbreviations
 
-| Abbr | Full Form |
-|------|-----------|
-| API | Application Programming Interface |
-| CRR | Calendar-Risk Reduction |
-| DB | Database |
-| FOK | Fill-or-Kill |
-| GTC | Good-til-Cancelled |
-| IOC | Immediate-or-Cancel |
-| MM | Market Maker |
-| OHLCV | Open-High-Low-Close-Volume |
-| OLAP | Online Analytical Processing |
-| P&L | Profit and Loss |
-| REST | Representational State Transfer |
-| RPC | Remote Procedure Call |
-| SDK | Software Development Kit |
-| TLS | Transport Layer Security |
-| TWAP | Time-Weighted Average Price |
-| UUID | Universally Unique Identifier |
-| VWAP | Volume-Weighted Average Price |
-| WS | WebSocket |
+| Abbr | Full form |
+|---|---|
+| CRR | Calendar-risk reduction |
+| EQC | Event Qualification Committee |
+| FOK | Fill or kill |
+| FP&A | Financial planning and analysis |
+| GTC | Good till cancelled |
+| IOC | Immediate or cancel |
+| MCP | Model Context Protocol |
+| MM | Market maker |
+| MNPI | Material non-public information |
+| OHLCV | Open, high, low, close, volume |
+| P&L | Profit and loss |
+| TWAP | Time-weighted average price |
+| VWAP | Volume-weighted average price |

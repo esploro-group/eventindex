@@ -1,180 +1,85 @@
 # Architecture Overview
 
-EventIndex is built as a modular, event-driven system designed for high performance and reliability.
+EventIndex is a Cargo workspace of 21 crates. Most crates are libraries with
+their own unit tests; three binaries put parts of them in front of users.
 
-## System Diagram
+!!! note "Pre-1.0"
+    Several crates are more complete than the binaries that use them. The
+    terminal API and MCP server run on an in-memory demo dataset, venue
+    connectivity is simulated, and the orchestrator starts library modules
+    without exposing any network service. [Data Flow](data-flow.md) spells out
+    what is wired together today.
+
+## Binaries
 
 ```mermaid
 graph TB
-    subgraph External["External Clients"]
-        WEB[Web Terminal]
-        API_CLIENT[API Clients]
-        MM[Market Makers]
+    subgraph Clients
+        HTTP[HTTP clients / Python SDK]
+        MCPC[MCP clients and agents]
     end
 
-    subgraph Gateway["Gateway Layer"]
-        GW[API Gateway<br/>REST + WebSocket]
+    subgraph Binaries
+        API["eventindex-api<br/>(api-gateway)"]
+        MCP["eventindex-mcp<br/>(mcp-server)"]
+        ORCH["eventindex<br/>(eventindex-core)"]
     end
 
-    subgraph Core["Core Modules"]
-        ME[Market Engine]
-        OR[Oracle]
-        CR[Compliance Router]
-        LQ[Liquidity Module]
-        AN[Analytics Engine]
+    subgraph Libraries
+        PS[PortfolioService<br/>demo data]
+        AN[analytics<br/>MemoryStore]
+        CR[compliance-router]
+        FPA[fpa<br/>Monte Carlo]
+        MODS[market-engine, oracle,<br/>data-engine, audit, reporting]
     end
 
-    subgraph Messaging["Internal Messaging"]
-        MSG[NNG Message Bus]
-    end
-
-    subgraph Storage["Storage Layer"]
-        SLED[(Sled<br/>Hot Storage)]
-        DUCK[(DuckDB<br/>Analytics)]
-        PQ[(Parquet<br/>Archives)]
-    end
-
-    subgraph External_Data["External Data"]
-        VG[Venue Gateway]
-        DF[Data Feeds]
-    end
-
-    WEB --> GW
-    API_CLIENT --> GW
-    MM --> GW
-
-    GW --> MSG
-    ME --> MSG
-    OR --> MSG
-    CR --> MSG
-    LQ --> MSG
-    AN --> MSG
-
-    MSG --> ME
-    MSG --> OR
-    MSG --> CR
-    MSG --> LQ
-    MSG --> AN
-
-    ME --> SLED
-    OR --> SLED
-    AN --> DUCK
-    AN --> PQ
-
-    VG --> MSG
-    DF --> OR
+    HTTP --> API
+    MCPC -->|stdio| MCP
+    API --> PS
+    API --> AN
+    MCP --> PS
+    MCP --> CR
+    MCP --> FPA
+    ORCH -->|--features| MODS
+    ORCH -->|--features| CR
 ```
 
-## Design Principles
+| Binary | Crate | What it does |
+|---|---|---|
+| `eventindex-api` | `api-gateway` | axum REST API for the CFO/CRO terminal: portfolio, CRR, exposures, routing controls, surfaces, analytics. Demo data, no auth. |
+| `eventindex-mcp` | `mcp-server` | MCP server over stdio (built on `rmcp`) with nine read-only tools: portfolio queries, pre-trade compliance checks, Monte Carlo hedge simulation. |
+| `eventindex` | `eventindex-core` | Loads `eventindex.toml`, starts the modules named in `--features` (if compiled in), runs periodic health checks and in-process message routing until Ctrl+C. |
 
-### 1. Modular Architecture
+The binaries are independent processes; none of them calls another.
 
-Each component is a separate crate with well-defined interfaces:
+## Design principles
 
-- **Loose coupling** - Modules communicate through message passing
-- **Independent deployment** - Features can be enabled/disabled at compile time
-- **Clear boundaries** - Each module owns its domain
+- **One crate per domain.** Matching, compliance, oracle resolution, audit,
+  analytics and so on each live in their own crate with their own tests.
+- **Common lifecycle.** Modules implement the `Module` trait from `shared`
+  (`start`, `stop`, `health_check`), which the orchestrator drives.
+- **Compile-time module selection.** `eventindex-core` has one Cargo feature
+  per module; only compiled-in modules can be enabled with `--features`.
+- **Signed records.** Oracle feeds and audit events use Ed25519 signatures
+  (`ed25519-dalek`); the audit ledger is hash-chained.
+- **Async.** Everything runs on Tokio.
 
-### 2. Event Sourcing
+## Technology stack
 
-All state changes are captured as immutable events:
+| Layer | Technology | Used in |
+|---|---|---|
+| Language | Rust (stable, edition 2021) | all |
+| Async runtime | Tokio | all |
+| HTTP | axum 0.7, tower-http (CORS, tracing) | `api-gateway` |
+| MCP | `rmcp` | `mcp-server` |
+| Embedded storage | Sled | `market-engine`, `oracle`, `audit`, `eqc`, `data-engine`, `liquidity` |
+| Analytics | DuckDB (bundled), Apache Parquet | `analytics` (`duckdb-backend` feature), `data-engine` |
+| Scripting | Lua 5.4 via `mlua` | `liquidity` |
+| Cryptography | Ed25519 (`ed25519-dalek`) | `shared`, `oracle`, `audit` |
+| Messaging | NNG (`nng` crate) | `messaging` (not yet used by other crates) |
 
-- Complete audit trail
-- Point-in-time reconstruction
-- Replay for debugging and testing
+## Next steps
 
-### 3. Lock-Free Data Structures
-
-Critical paths use lock-free algorithms:
-
-- Order book uses atomic operations
-- Message queues are wait-free
-- Minimal contention under load
-
-### 4. Async Everything
-
-Built on Tokio for scalable async I/O:
-
-- Non-blocking operations
-- Efficient resource utilization
-- Thousands of concurrent connections
-
-## Component Overview
-
-| Component | Crate | Responsibility |
-|-----------|-------|----------------|
-| Orchestrator | `eventindex-core` | System lifecycle, module coordination |
-| Market Engine | `market-engine` | Order matching, book management |
-| Oracle | `oracle` | Data resolution, dispute handling |
-| Compliance Router | `compliance-router` | Risk limits, position checks |
-| Liquidity | `liquidity` | Market maker integration |
-| Analytics | `analytics` | Metrics, probability surfaces |
-| Data Engine | `data-engine` | DuckDB queries, Parquet export |
-| API Gateway | `api-gateway` | HTTP/WebSocket API |
-| Messaging | `messaging` | Internal NNG message bus |
-| Venue Gateway | `venue-gateway` | External venue connectivity |
-| Broker API | `broker-api` | Broker integration layer |
-
-## Technology Stack
-
-| Layer | Technology | Purpose |
-|-------|------------|---------|
-| Language | Rust 1.88+ | Performance, safety |
-| Async Runtime | Tokio | Async I/O |
-| Web Framework | Axum | HTTP/WebSocket API |
-| Messaging | NNG (nanomsg-next-gen) | Inter-module communication |
-| Hot Storage | Sled | Embedded key-value store |
-| Analytics DB | DuckDB | OLAP queries |
-| Archive Format | Parquet | Columnar data storage |
-| Scripting | Lua 5.4, WASM | Market maker logic |
-| Cryptography | Ed25519 (dalek) | Signatures, attestation |
-
-## Deployment Topology
-
-### Single Node (Development)
-
-All modules run in a single process:
-
-```
-┌─────────────────────────────────────────┐
-│              EventIndex                  │
-│  ┌──────────────────────────────────┐   │
-│  │ API Gateway (:8080)              │   │
-│  ├──────────────────────────────────┤   │
-│  │ Market Engine | Oracle | Compliance│  │
-│  ├──────────────────────────────────┤   │
-│  │ Sled | DuckDB | Parquet          │   │
-│  └──────────────────────────────────┘   │
-└─────────────────────────────────────────┘
-```
-
-### Multi-Node (Production)
-
-Components scale independently:
-
-```
-┌─────────────────┐     ┌─────────────────┐
-│   API Gateway   │────▶│  Load Balancer  │
-│   (N replicas)  │     └─────────────────┘
-└────────┬────────┘
-         │
-    ┌────┴────┐
-    ▼         ▼
-┌────────┐ ┌────────┐
-│ Market │ │ Market │
-│Engine 1│ │Engine 2│
-└────────┘ └────────┘
-    │         │
-    └────┬────┘
-         ▼
-   ┌──────────┐
-   │ Shared   │
-   │ Storage  │
-   └──────────┘
-```
-
-## Next Steps
-
-- [Modules](modules.md) - Detailed module documentation
-- [Data Flow](data-flow.md) - Request lifecycle
-- [Deployment](../operations/deployment.md) - Production setup
+- [Modules](modules.md): what each crate contains
+- [Data Flow](data-flow.md): request paths through each binary
+- [Deployment](../operations/deployment.md): container images

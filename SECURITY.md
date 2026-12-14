@@ -28,8 +28,8 @@ do, which matter when you deploy it:
 |---|---|---|
 | REST API (`eventindex-api`) | Binds to `127.0.0.1` by default. Serves an in-memory demo dataset. Order endpoints acknowledge requests but do not route to any venue. The session/RBAC layer in `crates/api-gateway/src/auth.rs` is not wired into the demo router. | Do not expose it to untrusted networks. Put it behind your own authenticating reverse proxy with TLS. |
 | MCP server (`eventindex-mcp`) | stdio only, every tool is read-only or a pure computation. No network listener. | Treat tool output as decision support, not as an approval. |
-| Keys | Ed25519 keys are generated in-process unless `KEY_DERIVATION_SEED` is set. | Use hardware-backed or managed key storage for anything beyond local development. Never commit seeds. |
-| `docker-compose` / `.env.example` | Contain development placeholders only. | Replace every placeholder before deployment. |
+| Keys | The orchestrator generates Ed25519 keys in-process unless `[crypto].key_derivation_seed` is set in `eventindex.toml`. | Use hardware-backed or managed key storage for anything beyond local development. Never commit seeds. |
+| `eventindex.toml` / `.env.example` | Development defaults only. | Review every value before deployment. |
 
 Compliance logic in `crates/compliance-router` encodes example policies
 (blocked taxonomies, jurisdiction rules, position limits). It is not legal

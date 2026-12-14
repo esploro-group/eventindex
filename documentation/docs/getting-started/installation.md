@@ -4,66 +4,39 @@ This guide covers the different ways to install and run EventIndex.
 
 ## Prerequisites
 
-Before installing EventIndex, ensure you have:
+- **Linux or macOS** with a recent **stable Rust** toolchain (CI builds with
+  `dtolnay/rust-toolchain@stable`), or
+- **Docker**, to run the published container images.
 
-- **Linux** (Ubuntu 20.04+ or Debian 11+ recommended)
-- **4 GB RAM** minimum (16 GB recommended for production)
-- **10 GB disk space** minimum
-- **Docker** (for containerized deployment) or **Rust 1.88+** (for building from source)
+The first source build compiles DuckDB and Lua from source; allow several
+minutes and a few GB of disk for `target/`.
 
-## Docker Installation (Recommended)
+## Docker
 
-The fastest way to get started is using Docker:
+CI (`.github/workflows/ci.yml`) is set up to publish two images to GitHub
+Container Registry on pushes to `main` and `v*` tags:
 
-```bash
-# Pull the latest image
-docker pull ghcr.io/esploro-group/eventindex:latest
-
-# Run with default configuration
-docker run -d \
-  --name eventindex \
-  -p 8080:8080 \
-  -p 9090:9090 \
-  -v eventindex-data:/app/data \
-  ghcr.io/esploro-group/eventindex:latest
-```
-
-### Docker Compose
-
-For production deployments, use Docker Compose:
-
-```yaml
-version: '3.8'
-
-services:
-  eventindex:
-    image: ghcr.io/esploro-group/eventindex:latest
-    container_name: eventindex
-    ports:
-      - "8080:8080"   # API Gateway
-      - "9090:9090"   # Metrics
-    volumes:
-      - eventindex-data:/app/data
-      - ./config:/app/config:ro
-    environment:
-      - RUST_LOG=info
-      - EVENTINDEX_NODE_ID=00000000-0000-0000-0000-000000000001
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-volumes:
-  eventindex-data:
-```
-
-Save as `docker-compose.yml` and run:
+| Image | Dockerfile target | Runs |
+|---|---|---|
+| `ghcr.io/esploro-group/eventindex` | `runtime` | `eventindex-api --host 0.0.0.0 --port 8080` (also contains `eventindex` and `eventindex-mcp`) |
+| `ghcr.io/esploro-group/eventindex-mcp` | `mcp` | `eventindex-mcp` over stdio |
 
 ```bash
-docker compose up -d
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/esploro-group/eventindex:latest
 ```
+
+The terminal API is unauthenticated and serves an in-memory demo dataset, so
+the example publishes the port on `127.0.0.1` only. The image has a
+`HEALTHCHECK` that calls `GET /health`.
+
+To build the images locally:
+
+```bash
+docker build --target runtime -t eventindex .
+docker build --target mcp -t eventindex-mcp .
+```
+
+See [Deployment](../operations/deployment.md) for more.
 
 ## Building from Source
 
@@ -82,8 +55,8 @@ rustup default stable
 git clone https://github.com/esploro-group/eventindex.git
 cd eventindex
 
-# Build release binary
-cargo build --release
+# Build the three binaries
+cargo build --release --bin eventindex --bin eventindex-api --bin eventindex-mcp
 
 # Binaries: target/release/eventindex (orchestrator),
 #           target/release/eventindex-api (terminal REST API),
@@ -110,7 +83,7 @@ or use the container images that CI publishes from `main`.
 
 ## Verify Installation
 
-Start the terminal API (`eventindex-api`, or the default Docker command) and check it responds:
+Start the terminal API (`./target/release/eventindex-api`, or the Docker command above) and check it responds:
 
 ```bash
 # Check health endpoint
@@ -127,8 +100,10 @@ Expected response:
 }
 ```
 
+`uptime_seconds` is not tracked yet and is always `0`.
+
 ## Next Steps
 
 - [Quickstart Guide](quickstart.md) - Query a portfolio and connect an agent over MCP
-- [Configuration Reference](configuration.md) - Customize your deployment
+- [Configuration Reference](configuration.md) - Flags, environment variables and `eventindex.toml`
 - [Architecture Overview](../architecture/overview.md) - Understand the system

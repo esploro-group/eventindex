@@ -33,11 +33,11 @@ Provide CFOs and CROs with a treasury-grade platform that transforms unpredictab
 - **Maker Controls:** Quote bands, inventory bounds, and spoofing/wash trade detectors keep depth healthy.
 - **Reporting:** sqlx schemas auto-produce CA/PCR/LTR filings and MM telemetry exports.
 
-## Messaging Guidelines
+## Terminology
 
-- Never refer to the product as a “prediction market,” “betting,” or “binary outcome” platform.
-- Lead with “Event-indexed hedging,” “Timing-risk transfer,” “Regulatory event intervals,” and “Macro surprise corridors.”
-- Emphasize Calendar-Risk Reduction (CRR) as the board-facing KPI.
+- EventIndex is not a "prediction market", "betting" or "binary outcome" platform.
+- Preferred terms: "event-indexed hedging", "timing-risk transfer", "regulatory event intervals" and "macro surprise corridors".
+- Calendar-Risk Reduction (CRR) is the headline metric in the terminal.
 
 ## Flagship Metrics
 
@@ -46,20 +46,18 @@ Provide CFOs and CROs with a treasury-grade platform that transforms unpredictab
 - **MML (Market-Maker Liquidity):** depth + spread compliance vs quote bands.
 - **CAR (Compliance Adjudication Reliability):** dispute rate and time-to-resolution.
 
-## CFO Metric Options
+## Candidate CFO Metrics
 
-Choose one to front-load the narrative:
+Alternative metrics a deployment can surface alongside CRR:
 
 1. **Budget Variance from Regulatory Delay (BVRD)** – Measures variance tied to regulatory approvals (e.g., FDA, FAA, SEC). Links payouts directly to budget offsets.
 2. **Macro Print Shock Absorption (MPSA)** – Quantifies how CPI/PCE/NFP surprises impact P&L and how hedges absorb shocks.
 3. **Compliance Timeline Volatility (CTV)** – Focuses on CRO/GC risk by tracking deviation in regulatory timeline commitments.
 
-The chosen metric drives CFO terminal dashboards, GTM messaging, and board reporting.
-
 ## Surface Selection Process
 
 1. **Identify exposures** across Macro, Regulatory, and Infrastructure/Weather families.
-2. **Select eight launch surfaces** per quarter (see `docs/contracts.md` for examples).
+2. **Select a small initial set of surfaces** (see `docs/contracts.md` for examples).
 3. **Document hedger intent** (budget protection, supply-chain resilience, etc.).
 4. **Attach resolution standards** with data sources and dispute ladders.
 5. **Approve routing** (internal-only vs venue-listed) with CFO + CRO sign-off.
@@ -73,9 +71,3 @@ The chosen metric drives CFO terminal dashboards, GTM messaging, and board repor
 | Binary outcome | Interval ladder node |
 | Market | Surface |
 | Bet | Hedge |
-
-## Board Narrative Snapshot
-
-> “We turn unpredictable regulatory, macro, and infrastructure calendars into hedgeable, auditable exposures for CFOs & CROs. When enterprises exceed their internal appetite, exposures route to a regulated venue where professional market makers provide liquidity under strict compliance controls.”
-
-Use this statement in board briefs, investor decks, and regulator meetings.

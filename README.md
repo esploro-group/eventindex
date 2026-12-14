@@ -10,9 +10,9 @@ Turn calendar risks (an FDA decision window, a CPI print, an FAA certification) 
 <p align="center">
   <a href="https://github.com/esploro-group/eventindex/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/esploro-group/eventindex/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-14324f.svg"></a>
-  <a href="https://docs.esploro.group/eventindex/"><img alt="Docs" src="https://img.shields.io/badge/docs-docs.esploro.group-b79b52.svg"></a>
+  <a href="documentation/docs/index.md"><img alt="Docs" src="https://img.shields.io/badge/docs-MkDocs-b79b52.svg"></a>
   <a href="mcp/server.json"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-14324f.svg"></a>
-  <img alt="Rust 1.88+" src="https://img.shields.io/badge/rust-1.88%2B-14324f.svg">
+  <img alt="Rust 1.89+" src="https://img.shields.io/badge/rust-1.89%2B-14324f.svg">
   <img alt="Status: pre-1.0" src="https://img.shields.io/badge/status-pre--1.0-b79b52.svg">
 </p>
 
@@ -32,10 +32,12 @@ analytics) plus three binaries: an orchestrator, a terminal REST API and an
 MCP server for AI agents.
 
 > **Status: pre-1.0.** The crates are libraries with unit and integration
-> tests. The terminal API and MCP server run on an in-memory demo dataset.
-> Venue connectivity (FIX/REST adapters) is simulated; nothing in this
-> repository sends orders to a real venue, and nothing here has been reviewed
-> or approved by a regulator.
+> tests. The terminal API and MCP server run on an in-memory demo dataset;
+> its prices come from a simulated sample venue (`sim-venue`), not a live
+> exchange. Venue connectivity (FIX/REST adapters) is simulated and the order
+> endpoints only acknowledge requests: nothing in this repository sends
+> orders to a real venue, and nothing here has been reviewed or approved by
+> a regulator.
 
 ## Contents
 
@@ -43,8 +45,9 @@ MCP server for AI agents.
 
 ## Quickstart
 
-Needs Rust 1.88+ and a C/C++ toolchain. The first build compiles every
-dependency and takes a few minutes; after that each step below runs in seconds.
+Needs Rust 1.89+ and a C/C++ toolchain with `cmake`. The first build compiles
+every dependency (including DuckDB) and takes several minutes; after that each
+step below runs in seconds.
 
 ```sh
 git clone https://github.com/esploro-group/eventindex.git && cd eventindex
@@ -210,7 +213,7 @@ flowchart LR
 Storage tiers: sled for hot state (orders, positions, audit), rkyv snapshots
 for deterministic replay, Parquet for cold archives queried through embedded
 DuckDB. See [`docs/architecture.md`](docs/architecture.md) and the
-[architecture docs](https://docs.esploro.group/eventindex/architecture/overview/).
+[architecture docs](documentation/docs/architecture/overview.md).
 
 ## Configuration
 
@@ -218,18 +221,21 @@ DuckDB. See [`docs/architecture.md`](docs/architecture.md) and the
 |---|---|---|
 | `eventindex-api` | `--host` / `API_HOST` (default `127.0.0.1`), `--port` / `API_PORT` (default `8080`), `RUST_LOG` | Serves the REST API on the demo dataset |
 | `eventindex-mcp` | `--config` / `EVENTINDEX_CONFIG`, `--list-tools`, `RUST_LOG` (logs go to stderr) | `--config` merges `[modules.compliance_router].blocked_taxonomies` into the policy |
-| `eventindex` | `--config` (default `eventindex.toml`), `--features` (comma-separated modules), `--log-level` | Orchestrator; modules must also be compiled in with Cargo features |
+| `eventindex` | `--config` (default `eventindex.toml`), `--features` (comma-separated modules), `--log-level` | Orchestrator; modules must also be compiled in with Cargo features. The compliance-router module applies `blocked_taxonomies` and `blocked_jurisdictions` from the config |
 
 [`eventindex.toml`](eventindex.toml) holds the orchestrator configuration
 (messaging endpoints, storage paths, module settings) and
-[`.env.example`](.env.example) documents the environment variables used by
-deployments. Orchestrator modules are opt-in at compile time:
+[`.env.example`](.env.example) lists the few environment variables the
+binaries read. Jurisdictions in `blocked_jurisdictions` are ISO 3166-1
+alpha-2 codes (`GB`, not `UK`; `EU` expands to the EU member states in the
+default policy), and the orchestrator refuses to start on anything else.
+Orchestrator modules are opt-in at compile time:
 
 ```sh
 cargo build -p eventindex-core --features market-engine,compliance-router,oracle,audit
 ```
 
-See the [configuration guide](https://docs.esploro.group/eventindex/getting-started/configuration/).
+See the [configuration guide](documentation/docs/getting-started/configuration.md).
 
 ## Positioning
 
@@ -240,7 +246,8 @@ betting or prediction product, and the defaults enforce that:
 - **Forbidden surfaces.** Sports, entertainment, gaming, elections and
   celebrity taxonomies are blocked in the default policy graph; deployments
   can add more (for example crime, mass-casualty, lottery, youth) through
-  `[modules.compliance_router].blocked_taxonomies`.
+  `[modules.compliance_router].blocked_taxonomies`, and block retail
+  participation per jurisdiction with `blocked_jurisdictions`.
 - **Admissible surfaces** are dated, documented events with a resolution
   standard: FDA and EPA decision windows, FAA certification and disruption
   windows, CPI/PCE/NFP prints, FOMC corridors, NOAA thresholds, ISO grid
@@ -274,13 +281,23 @@ openapi/         OpenAPI 3.1 spec for the terminal API
 mcp/             MCP registry manifest and client setup
 examples/        MCP (LangChain, OpenAI Agents, MCP SDK) and Python examples
 docs/            Design notes: product, compliance, contracts, EQC, architecture
-documentation/   MkDocs site published at docs.esploro.group/eventindex
+documentation/   MkDocs documentation site (source)
 ```
 
 ## Documentation
 
-Full documentation: **[docs.esploro.group/eventindex](https://docs.esploro.group/eventindex/)**
-(source in [`documentation/`](documentation), built with MkDocs Material).
+The full documentation lives in [`documentation/docs`](documentation/docs/index.md)
+and reads fine on GitHub. To browse it as a site (MkDocs Material):
+
+```sh
+cd documentation
+uv run --no-project --with-requirements requirements.txt mkdocs serve   # http://127.0.0.1:8000
+```
+
+Good starting points: [quickstart](documentation/docs/getting-started/quickstart.md),
+[configuration](documentation/docs/getting-started/configuration.md),
+[MCP integration](documentation/docs/integrations/mcp.md) and
+[REST API](documentation/docs/api/rest-api.md).
 
 <p align="center">
   <img src="docs/assets/screenshots/docs-site.png" width="720" alt="The EventIndex documentation site, MCP server page, built locally with mkdocs" />
@@ -306,4 +323,3 @@ investment research and open-source finance tooling.
 | [sigc](https://github.com/esploro-group/sigc) | The quant's compiler: write an alpha idea in a small signal language, then backtest it and run it in production on the same Rust runtime. |
 | [closegate](https://github.com/esploro-group/closegate) | The policy chokepoint for finance AI agents: policy-as-code, segregation of duties, human-in-the-loop approval and a tamper-evident audit log, with an MCP server. |
 | [bondfoundry](https://github.com/esploro-group/bondfoundry) | An AI assistant for the buy-side fixed-income desk, and a reference implementation of the FINOS AI Governance Framework v2.0. |
-| [autoxgb](https://github.com/esploro-group/autoxgb) | AutoML for financial tabular data built around XGBoost: walk-forward validation, credit and fraud templates, SHAP explanations and model cards. |
