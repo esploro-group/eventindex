@@ -1,7 +1,8 @@
 use super::types::*;
 use anyhow::{anyhow, Result};
 use chrono::Utc;
-use rkyv::Deserialize;
+use rkyv::rancor::Error as RkyvError;
+use rkyv::util::AlignedVec;
 use sled::{Db, Tree};
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
@@ -107,7 +108,7 @@ impl SnapshotManager {
             .unwrap_or_else(|| format!("Snapshot at seq {}", snapshot.header.sequence_number));
 
         // Serialize the snapshot with rkyv
-        let bytes = rkyv::to_bytes::<_, 65536>(&snapshot)
+        let bytes = rkyv::to_bytes::<RkyvError>(&snapshot)
             .map_err(|e| anyhow!("Failed to serialize snapshot: {}", e))?;
 
         // Calculate hash
@@ -128,7 +129,7 @@ impl SnapshotManager {
         fs::write(&snapshot_path, &bytes)?;
 
         // Store entry in index
-        let entry_bytes = rkyv::to_bytes::<_, 1024>(&entry)
+        let entry_bytes = rkyv::to_bytes::<RkyvError>(&entry)
             .map_err(|e| anyhow!("Failed to serialize entry: {}", e))?;
         self.snapshots_tree
             .insert(snapshot_id.as_bytes(), entry_bytes.as_slice())?;
@@ -174,13 +175,9 @@ impl SnapshotManager {
         }
 
         // Deserialize with rkyv (zero-copy where possible)
-        let archived = rkyv::check_archived_root::<SystemSnapshot>(&bytes)
-            .map_err(|e| anyhow!("Failed to validate snapshot: {}", e))?;
-
-        // Convert to owned type
-        let snapshot: SystemSnapshot = archived
-            .deserialize(&mut rkyv::Infallible)
-            .map_err(|_| anyhow!("Failed to deserialize snapshot"))?;
+        let snapshot: SystemSnapshot =
+            rkyv::from_bytes::<SystemSnapshot, RkyvError>(&aligned(&bytes))
+                .map_err(|e| anyhow!("Failed to validate snapshot: {}", e))?;
 
         // Verify header
         if !snapshot.header.verify_magic() {
@@ -218,11 +215,9 @@ impl SnapshotManager {
     pub fn get_snapshot_entry(&self, snapshot_id: &str) -> Result<Option<SnapshotEntry>> {
         match self.snapshots_tree.get(snapshot_id.as_bytes())? {
             Some(bytes) => {
-                let archived = rkyv::check_archived_root::<SnapshotEntry>(&bytes)
-                    .map_err(|e| anyhow!("Failed to deserialize entry: {}", e))?;
-                let entry: SnapshotEntry = archived
-                    .deserialize(&mut rkyv::Infallible)
-                    .map_err(|_| anyhow!("Deserialization failed"))?;
+                let entry: SnapshotEntry =
+                    rkyv::from_bytes::<SnapshotEntry, RkyvError>(&aligned(&bytes))
+                        .map_err(|e| anyhow!("Failed to deserialize entry: {}", e))?;
                 Ok(Some(entry))
             }
             None => Ok(None),
@@ -298,11 +293,12 @@ impl SnapshotManager {
         }
 
         // Try to parse the archived data
-        match rkyv::check_archived_root::<SystemSnapshot>(&bytes) {
+        let aligned_bytes = aligned(&bytes);
+        match rkyv::access::<ArchivedSystemSnapshot, RkyvError>(&aligned_bytes) {
             Ok(archived) => Ok(VerificationResult {
                 valid: true,
                 snapshot_id: snapshot_id.to_string(),
-                sequence_number: archived.header.sequence_number,
+                sequence_number: archived.header.sequence_number.to_native(),
                 size_bytes: bytes.len() as u64,
                 hash: calculated_hash,
                 error: None,
@@ -319,11 +315,9 @@ impl SnapshotManager {
     fn get_manifest(&self) -> Result<SnapshotManifest> {
         match self.snapshots_tree.get(MANIFEST_KEY)? {
             Some(bytes) => {
-                let archived = rkyv::check_archived_root::<SnapshotManifest>(&bytes)
-                    .map_err(|e| anyhow!("Failed to deserialize manifest: {}", e))?;
-                let manifest: SnapshotManifest = archived
-                    .deserialize(&mut rkyv::Infallible)
-                    .map_err(|_| anyhow!("Deserialization failed"))?;
+                let manifest: SnapshotManifest =
+                    rkyv::from_bytes::<SnapshotManifest, RkyvError>(&aligned(&bytes))
+                        .map_err(|e| anyhow!("Failed to deserialize manifest: {}", e))?;
                 Ok(manifest)
             }
             None => Ok(SnapshotManifest::default()),
@@ -332,7 +326,7 @@ impl SnapshotManager {
 
     /// Save the manifest
     fn save_manifest(&self, manifest: &SnapshotManifest) -> Result<()> {
-        let bytes = rkyv::to_bytes::<_, 4096>(manifest)
+        let bytes = rkyv::to_bytes::<RkyvError>(manifest)
             .map_err(|e| anyhow!("Failed to serialize manifest: {}", e))?;
         self.snapshots_tree.insert(MANIFEST_KEY, bytes.as_slice())?;
         Ok(())
@@ -426,6 +420,14 @@ pub struct SnapshotStats {
     pub total_size_bytes: u64,
     pub latest_sequence: Option<u64>,
     pub oldest_sequence: Option<u64>,
+}
+
+/// Copy bytes into a 16-byte aligned buffer. rkyv validates alignment, and
+/// neither `fs::read` nor sled guarantee it for the returned buffers.
+fn aligned(bytes: &[u8]) -> AlignedVec {
+    let mut v = AlignedVec::with_capacity(bytes.len());
+    v.extend_from_slice(bytes);
+    v
 }
 
 #[cfg(test)]

@@ -8,8 +8,7 @@ pub const SNAPSHOT_MAGIC: &[u8; 8] = b"EVTSNAP\0";
 
 /// Snapshot header containing metadata
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotHeader {
     /// Magic bytes for file identification
     pub magic: [u8; 8],
@@ -31,8 +30,7 @@ pub struct SnapshotHeader {
 
 /// Order state for snapshotting
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotOrder {
     pub id: [u8; 16], // UUID bytes
     pub surface_id: String,
@@ -50,8 +48,7 @@ pub struct SnapshotOrder {
 
 /// Trade state for snapshotting
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotTrade {
     pub id: [u8; 16],
     pub surface_id: String,
@@ -64,8 +61,7 @@ pub struct SnapshotTrade {
 
 /// Position state for snapshotting
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotPosition {
     pub hedger_id: String,
     pub surface_id: String,
@@ -80,8 +76,7 @@ pub struct SnapshotPosition {
 
 /// Order book level for snapshotting
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotOrderBookLevel {
     pub price: u64,
     pub total_quantity: u64,
@@ -90,8 +85,7 @@ pub struct SnapshotOrderBookLevel {
 
 /// Order book state for snapshotting
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotOrderBook {
     pub surface_id: String,
     pub market_key: String, // Serialized market key
@@ -101,8 +95,7 @@ pub struct SnapshotOrderBook {
 
 /// Surface state for snapshotting
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotSurface {
     pub id: String,
     pub name: String,
@@ -116,8 +109,7 @@ pub struct SnapshotSurface {
 
 /// Market engine state snapshot
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 #[derive(Default)]
 pub struct MarketEngineSnapshot {
     /// All active orders
@@ -134,8 +126,7 @@ pub struct MarketEngineSnapshot {
 
 /// Compliance state snapshot
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct ComplianceSnapshot {
     /// Policy version
     pub policy_version: u32,
@@ -147,8 +138,7 @@ pub struct ComplianceSnapshot {
 
 /// Attestation state for snapshotting
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotAttestation {
     pub hedger_id: String,
     pub attestation_type: String,
@@ -158,8 +148,7 @@ pub struct SnapshotAttestation {
 
 /// Full system state snapshot
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SystemSnapshot {
     /// Snapshot header
     pub header: SnapshotHeader,
@@ -177,8 +166,7 @@ pub struct SystemSnapshot {
 
 /// Hedger state for snapshotting
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotHedger {
     pub id: String,
     pub tier: u8, // 1, 2, 3
@@ -191,8 +179,7 @@ pub struct SnapshotHedger {
 
 /// Snapshot manifest for tracking multiple snapshots
 #[derive(Archive, Deserialize, Serialize, Debug, Clone, Default)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotManifest {
     /// List of available snapshots
     pub snapshots: Vec<SnapshotEntry>,
@@ -202,8 +189,7 @@ pub struct SnapshotManifest {
 
 /// Entry in the snapshot manifest
 #[derive(Archive, Deserialize, Serialize, Debug, Clone)]
-#[archive(check_bytes)]
-#[archive_attr(derive(Debug))]
+#[rkyv(derive(Debug))]
 pub struct SnapshotEntry {
     /// Unique snapshot ID
     pub id: String,
@@ -283,11 +269,14 @@ mod tests {
         let snapshot = SystemSnapshot::default();
 
         // Serialize with rkyv
-        let bytes = rkyv::to_bytes::<_, 256>(&snapshot).unwrap();
+        let bytes = rkyv::to_bytes::<rkyv::rancor::Error>(&snapshot).unwrap();
 
         // Verify we can access archived data
-        let archived = rkyv::check_archived_root::<SystemSnapshot>(&bytes).unwrap();
-        assert_eq!(archived.header.version, SNAPSHOT_VERSION);
+        let archived = rkyv::access::<ArchivedSystemSnapshot, rkyv::rancor::Error>(&bytes).unwrap();
+        assert_eq!(archived.header.version.to_native(), SNAPSHOT_VERSION);
+
+        let back: SystemSnapshot = rkyv::from_bytes::<_, rkyv::rancor::Error>(&bytes).unwrap();
+        assert_eq!(back.header.version, SNAPSHOT_VERSION);
     }
 
     #[test]
@@ -306,10 +295,10 @@ mod tests {
             type_data: vec![],
         };
 
-        let bytes = rkyv::to_bytes::<_, 256>(&order).unwrap();
-        let archived = rkyv::check_archived_root::<SnapshotOrder>(&bytes).unwrap();
+        let bytes = rkyv::to_bytes::<rkyv::rancor::Error>(&order).unwrap();
+        let archived = rkyv::access::<ArchivedSnapshotOrder, rkyv::rancor::Error>(&bytes).unwrap();
 
-        assert_eq!(archived.quantity, 100);
+        assert_eq!(archived.quantity.to_native(), 100);
         assert_eq!(archived.surface_id.as_str(), "TEST-SURFACE");
     }
 }

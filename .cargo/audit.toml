@@ -1,0 +1,17 @@
+# cargo-audit configuration (also read by rustsec/audit-check in CI).
+# Every ignore needs a one-line justification and should be revisited when the
+# upstream fix becomes reachable.
+
+[advisories]
+ignore = [
+    # rsa Marvin timing side channel: no fixed rsa release is reachable; rsa is
+    # only in Cargo.lock via sqlx-mysql (sqlx always locks it) and is never compiled.
+    "RUSTSEC-2023-0071",
+    # libsqlite3-sys bundled SQLite WAL bug: lockfile-only via sqlx-sqlite (sqlx
+    # enables postgres only here); fix needs sqlx 0.9.
+    "RUSTSEC-2026-0459",
+    # curve25519-dalek AVX-512 backend bug: 4.x only selects that backend on
+    # nightly; CI, the Dockerfile and the docs build on stable. Fix needs
+    # ed25519-dalek 3.
+    "RUSTSEC-2026-0620",
+]

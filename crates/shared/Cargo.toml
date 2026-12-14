@@ -9,7 +9,6 @@ serde_json.workspace = true
 uuid.workspace = true
 chrono.workspace = true
 ed25519-dalek.workspace = true
-rkyv.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true

@@ -26,8 +26,8 @@ sled.workspace = true
 # Analytics export
 parquet.workspace = true
 duckdb.workspace = true
-arrow-array = "53.0"
-arrow-schema = "53.0"
+arrow-array.workspace = true
+arrow-schema.workspace = true
 tempfile = "3.10"
 
 # Error handling
