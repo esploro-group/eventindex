@@ -22,6 +22,12 @@ and on `v*` tags (see `.github/workflows/ci.yml`):
 | `ghcr.io/esploro-group/eventindex` | `runtime` | `eventindex-api --host 0.0.0.0 --port 8080` (also contains `eventindex` and `eventindex-mcp`) |
 | `ghcr.io/esploro-group/eventindex-mcp` | `mcp` | `eventindex-mcp` over stdio |
 
+!!! note "Images are not public yet"
+    The ghcr.io packages are still private, so `docker pull` from outside the
+    project fails with `denied`. Until they are published, build the image
+    from a clone instead: `docker build --target runtime -t eventindex .`
+    and run `eventindex` in place of the `ghcr.io/...` name.
+
 Tags follow `docker/metadata-action`: `sha-<short>`, the branch name, the
 semver version for tags, and `latest` on the default branch.
 

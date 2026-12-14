@@ -67,4 +67,10 @@ uv run --with ./sdk/python --with duckdb examples/python/treasury_report.py
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/esploro-group/eventindex:latest
 ```
 
+!!! note "Images are not public yet"
+    The ghcr.io packages are still private, so `docker pull` from outside the
+    project fails with `denied`. Until they are published, build the image
+    from a clone instead: `docker build --target runtime -t eventindex .`
+    and run `eventindex` in place of the `ghcr.io/...` name.
+
 See [Installation](installation.md) for the published images.

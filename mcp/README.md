@@ -102,8 +102,9 @@ path from `which eventindex-mcp` if it fails to start.
 ### Docker
 
 CI publishes `ghcr.io/esploro-group/eventindex-mcp` from `main` (see
-`.github/workflows/ci.yml`). Once an image exists, any of the configs above can
-use:
+`.github/workflows/ci.yml`). The package is not public yet; until it is, build
+it from a clone with `docker build --target mcp -t eventindex-mcp .` and use
+`eventindex-mcp` as the image name. Any of the configs above can then use:
 
 ```json
 { "command": "docker", "args": ["run", "-i", "--rm", "ghcr.io/esploro-group/eventindex-mcp:latest"] }
