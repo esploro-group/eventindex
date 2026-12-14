@@ -44,7 +44,7 @@
 //! let store = MemoryStore::new();
 //!
 //! // Store prices
-//! let price = analytics::PriceObservation::new("FDA-DRUG-001", 0.65, "kalshi");
+//! let price = analytics::PriceObservation::new("FDA-DRUG-001", 0.65, "sim-venue");
 //! store.store_price(price).await?;
 //!
 //! // Calculate probability curve

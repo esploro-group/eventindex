@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn test_price_observation_creation() {
-        let obs = PriceObservation::new("FDA-DRUG-001", 0.65, "kalshi");
+        let obs = PriceObservation::new("FDA-DRUG-001", 0.65, "sim-venue");
         assert_eq!(obs.surface_id, "FDA-DRUG-001");
         assert_eq!(obs.mid, 0.65);
         assert!(obs.bid.is_none());
@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn test_price_from_spread() {
-        let obs = PriceObservation::from_spread("FDA-DRUG-001", 0.63, 0.67, "kalshi");
+        let obs = PriceObservation::from_spread("FDA-DRUG-001", 0.63, 0.67, "sim-venue");
         assert_eq!(obs.mid, 0.65);
         let spread = obs.spread().unwrap();
         assert!((spread - 0.04).abs() < 0.0001);

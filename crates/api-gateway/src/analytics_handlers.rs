@@ -46,13 +46,13 @@ impl AnalyticsState {
         // Add sample prices in a blocking context
         let store = Arc::clone(&state.store);
         tokio::spawn(async move {
-            // Add sample prices for FDA surface
+            // Simulated sample prices (no live venue feed) for the FDA surface
             for i in 0..100 {
                 let price = PriceObservation::from_trade(
                     "FDA-DRUG-001",
                     0.55 + (i as f64 * 0.002) + ((i as f64 * 0.1).sin() * 0.05),
                     (100 + i * 10) as u64,
-                    "kalshi",
+                    "sim-venue",
                 );
                 let _ = store.store_price(price).await;
             }
@@ -63,7 +63,7 @@ impl AnalyticsState {
                     "CPI-2024-Q1",
                     0.45 + (i as f64 * 0.001) + ((i as f64 * 0.15).cos() * 0.03),
                     (200 + i * 5) as u64,
-                    "kalshi",
+                    "sim-venue",
                 );
                 let _ = store.store_price(price).await;
             }

@@ -9,12 +9,6 @@ use tracing::{error, info};
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // Initialize tracing
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .json()
-        .init();
-
     // Parse command line arguments
     let matches = Command::new("eventindex")
         .version("0.1.0")
@@ -44,6 +38,19 @@ async fn main() -> Result<()> {
                 .default_value("info"),
         )
         .get_matches();
+
+    // Initialize tracing: RUST_LOG wins, otherwise --log-level.
+    let log_level = matches
+        .get_one::<String>("log-level")
+        .map(String::as_str)
+        .unwrap_or("info");
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(log_level)),
+        )
+        .json()
+        .init();
 
     // Get configuration file path
     let config_path = matches
