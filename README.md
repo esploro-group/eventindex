@@ -309,6 +309,14 @@ Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first and
 follow the [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities
 privately to **hello@esploro.group**, as described in [SECURITY.md](SECURITY.md).
 
+<!-- contributors:start -->
+## Contributors
+
+No outside contributions yet. Yours could be the first.
+
+Want to join them? Pick a [good first issue](https://github.com/esploro-group/eventindex/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee), comment to claim it, and see [CONTRIBUTING.md](CONTRIBUTING.md).
+<!-- contributors:end -->
+
 ## Licence
 
 [MIT](LICENSE).
