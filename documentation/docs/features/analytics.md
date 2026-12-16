@@ -39,6 +39,12 @@ Time range: `from` and `to` are RFC 3339 timestamps; `to` defaults to now
 and, when `from` is absent, the window is the last `lookback_hours` hours
 (default 24).
 
+TWAP includes both endpoints of the requested time range. Each mid
+is weighted by the time until the next observation. The final mid holds
+until `to`. Averaging starts at the first observation in the window, so
+earlier prices do not carry over. If all observations fall at `to`, the
+last mid is returned. An empty range returns `AnalyticsError::NotFound`.
+
 `resolution` for OHLCV is one of `second`, `minute` (default), `5min`,
 `15min`, `hour`, `4hour`, `day`, `week`. `surface_type` is one of `fda`,
 `clinical`, `earnings`, `economic`, `regulatory`; anything else uses a

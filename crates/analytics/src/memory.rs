@@ -356,20 +356,31 @@ impl AnalyticsStore for MemoryStore {
         to: DateTime<Utc>,
     ) -> AnalyticsResult<f64> {
         let prices = self.prices.read().unwrap();
-        let filtered: Vec<_> = prices
+        let mut filtered: Vec<_> = prices
             .iter()
             .filter(|p| p.surface_id == surface_id && p.timestamp >= from && p.timestamp <= to)
+            .map(|p| (p.timestamp, p.mid))
             .collect();
+        drop(prices);
 
-        if filtered.is_empty() {
+        filtered.sort_by_key(|&(timestamp, _)| timestamp);
+        let Some(&(_, last_mid)) = filtered.last() else {
             return Err(AnalyticsError::NotFound(format!(
                 "No prices for {} in range",
                 surface_id
             )));
-        }
+        };
 
-        let sum: f64 = filtered.iter().map(|p| p.mid).sum();
-        Ok(sum / filtered.len() as f64)
+        let mut end = to;
+        let mut weighted = 0.0;
+        for (timestamp, mid) in filtered.into_iter().rev() {
+            weighted += mid * (end - timestamp).as_seconds_f64();
+            end = timestamp;
+        }
+        if end == to {
+            return Ok(last_mid);
+        }
+        Ok(weighted / (to - end).as_seconds_f64())
     }
 
     async fn get_vwap(
@@ -587,19 +598,13 @@ mod tests {
     #[tokio::test]
     async fn test_memory_store_twap() {
         let store = MemoryStore::new();
+        crate::store::tests::check_twap(&store).await;
+    }
 
-        // Store prices
-        for i in 0..10 {
-            let price = PriceObservation::new("SURFACE-001", 0.50 + (i as f64 * 0.01), "test");
-            store.store_price(price).await.unwrap();
-        }
-
-        let from = Utc::now() - Duration::hours(1);
-        let to = Utc::now() + Duration::hours(1);
-        let twap = store.get_twap("SURFACE-001", from, to).await.unwrap();
-
-        // Average of 0.50, 0.51, ..., 0.59 = 0.545
-        assert!((twap - 0.545).abs() < 0.001);
+    #[tokio::test]
+    async fn test_memory_store_twap_boundaries() {
+        let store = MemoryStore::new();
+        crate::store::tests::check_twap_boundaries(&store).await;
     }
 
     #[tokio::test]

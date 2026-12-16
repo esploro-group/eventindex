@@ -127,7 +127,10 @@ pub trait AnalyticsStore: Send + Sync {
         bucket_count: usize,
     ) -> AnalyticsResult<VolumeProfile>;
 
-    /// Get time-weighted average price
+    /// Weight each mid in the inclusive window by time until the next observation,
+    /// holding the last mid until `to`. The average starts at the first observation.
+    /// Return the last mid for zero elapsed time and `AnalyticsError::NotFound`
+    /// when the range contains no observations.
     async fn get_twap(
         &self,
         surface_id: &str,
@@ -241,8 +244,43 @@ pub struct StorageStats {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use chrono::Duration;
+
+    pub(crate) async fn check_twap(store: &impl AnalyticsStore) {
+        let from = "2025-01-01T10:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        let to = from + Duration::hours(1);
+        // Insert the opening price out of order and include two outside the window.
+        for minute in [-1, 50, 52, 54, 56, 58, 59, 0, 61] {
+            let mid = if minute == 0 { 0.50 } else { 0.60 };
+            let mut price = PriceObservation::new("A", mid, "test");
+            price.timestamp = from + Duration::minutes(minute);
+            store.store_price(price).await.unwrap();
+        }
+
+        let twap = store.get_twap("A", from, to).await.unwrap();
+        assert!((twap - 0.516667).abs() < 1e-6, "got {twap}");
+        let late = store
+            .get_twap("A", from + Duration::minutes(1), to)
+            .await
+            .unwrap();
+        assert!((late - 0.60).abs() < 1e-12);
+    }
+
+    pub(crate) async fn check_twap_boundaries(store: &impl AnalyticsStore) {
+        let from = "2025-01-01T10:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        let to = from + Duration::hours(1);
+        let mut price = PriceObservation::new("A", 0.50, "test");
+        price.timestamp = to;
+        store.store_price(price).await.unwrap();
+
+        assert_eq!(store.get_twap("A", from, to).await.unwrap(), 0.50);
+        assert!(matches!(
+            store.get_twap("A", from, to - Duration::seconds(1)).await,
+            Err(AnalyticsError::NotFound(_))
+        ));
+    }
 
     #[test]
     fn test_time_resolution_seconds() {
