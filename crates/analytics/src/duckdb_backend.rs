@@ -654,21 +654,32 @@ mod implementation {
             let mut stmt = conn
                 .prepare(
                     r#"
-                    SELECT AVG(mid)
-                    FROM prices
-                    WHERE surface_id = ? AND timestamp >= ? AND timestamp <= ?
+                    WITH intervals AS (
+                        SELECT mid, rowid, timestamp,
+                               epoch_us(LEAD(timestamp, 1, CAST($3 AS TIMESTAMP))
+                                   OVER (ORDER BY timestamp, rowid)) - epoch_us(timestamp) AS duration
+                        FROM prices
+                        WHERE surface_id = $1 AND timestamp >= $2 AND timestamp <= $3
+                    )
+                    SELECT COALESCE(
+                        SUM(mid * duration) / NULLIF(SUM(duration), 0),
+                        LAST(mid ORDER BY timestamp, rowid)
+                    )
+                    FROM intervals
                     "#,
                 )
                 .map_err(|e| AnalyticsError::Query(e.to_string()))?;
 
-            let twap: f64 = stmt
+            let twap: Option<f64> = stmt
                 .query_row(
                     params![surface_id, from.to_rfc3339(), to.to_rfc3339()],
                     |row| row.get(0),
                 )
                 .map_err(|e| AnalyticsError::Query(e.to_string()))?;
 
-            Ok(twap)
+            twap.ok_or_else(|| {
+                AnalyticsError::NotFound(format!("No prices for {} in range", surface_id))
+            })
         }
 
         async fn get_vwap(
@@ -843,7 +854,6 @@ mod tests {
     use super::*;
     use crate::store::AnalyticsStore;
     use crate::types::PriceObservation;
-    use chrono::{Duration, Utc};
 
     #[tokio::test]
     async fn test_duckdb_store_creation() {
@@ -880,18 +890,12 @@ mod tests {
     #[tokio::test]
     async fn test_duckdb_twap() {
         let store = DuckDBStore::in_memory().unwrap();
+        crate::store::tests::check_twap(&store).await;
+    }
 
-        // Store prices
-        let prices: Vec<PriceObservation> = (0..10)
-            .map(|i| PriceObservation::new("FDA-DRUG-001", 0.50 + (i as f64 * 0.01), "test"))
-            .collect();
-        store.store_prices_batch(prices).await.unwrap();
-
-        let from = Utc::now() - Duration::hours(1);
-        let to = Utc::now() + Duration::hours(1);
-        let twap = store.get_twap("FDA-DRUG-001", from, to).await.unwrap();
-
-        // Should be around 0.545
-        assert!((twap - 0.545).abs() < 0.01);
+    #[tokio::test]
+    async fn test_duckdb_twap_boundaries() {
+        let store = DuckDBStore::in_memory().unwrap();
+        crate::store::tests::check_twap_boundaries(&store).await;
     }
 }

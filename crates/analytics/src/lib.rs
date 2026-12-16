@@ -254,9 +254,14 @@ mod tests {
         let analytics = Analytics::new();
         let store = analytics.create_memory_store();
 
-        // Store prices
+        // Give each mid exactly one minute of weight.
+        let from = "2025-01-01T10:00:00Z"
+            .parse::<chrono::DateTime<Utc>>()
+            .unwrap();
+        let to = from + Duration::minutes(10);
         for i in 0..10 {
-            let price = PriceObservation::new("TEST-001", 0.50 + (i as f64 * 0.01), "test");
+            let mut price = PriceObservation::new("TEST-001", 0.50 + (i as f64 * 0.01), "test");
+            price.timestamp = from + Duration::minutes(i);
             store.store_price(price).await.unwrap();
         }
 
@@ -264,10 +269,8 @@ mod tests {
         let latest = store.get_latest_price("TEST-001").await.unwrap();
         assert!(latest.is_some());
 
-        let from = Utc::now() - Duration::hours(1);
-        let to = Utc::now() + Duration::hours(1);
         let twap = store.get_twap("TEST-001", from, to).await.unwrap();
-        assert!((twap - 0.545).abs() < 0.01);
+        assert!((twap - 0.545).abs() < 1e-12);
     }
 
     #[tokio::test]
