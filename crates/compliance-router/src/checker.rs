@@ -119,6 +119,25 @@ pub struct ComplianceContext {
     pub attestations: Vec<Attestation>,
 }
 
+impl ComplianceContext {
+    fn current_position(&self) -> i64 {
+        self.existing_positions
+            .get(&self.surface.id)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn resulting_position(&self) -> i128 {
+        // Widen before combining a signed position with an unsigned order quantity.
+        let current = i128::from(self.current_position());
+        let quantity = i128::from(self.order.quantity);
+        match self.order.side {
+            OrderSide::Buy => current + quantity,
+            OrderSide::Sell => current - quantity,
+        }
+    }
+}
+
 /// Hedger information for compliance checks
 #[derive(Debug, Clone)]
 pub struct HedgerInfo {
@@ -412,44 +431,39 @@ impl ComplianceChecker {
         None
     }
 
-    /// Check position limits
-    fn check_position_limits(&self, context: &ComplianceContext) -> Option<ComplianceViolation> {
+    fn adjusted_limits(&self, context: &ComplianceContext) -> (u64, f64) {
         let limits = &self.policy.position_limits;
-
-        // Get jurisdiction multiplier
         let multiplier = self
             .policy
             .get_jurisdiction(&context.hedger.jurisdiction)
             .map(|j| j.max_position_multiplier)
             .unwrap_or(1.0);
 
-        let adjusted_max = (limits.max_position_per_surface as f64 * multiplier) as u64;
+        (
+            (limits.max_position_per_surface as f64 * multiplier) as u64,
+            limits.max_notional_exposure * multiplier,
+        )
+    }
 
-        // Get current position
-        let current_position = context
-            .existing_positions
-            .get(&context.surface.id)
-            .copied()
-            .unwrap_or(0)
-            .unsigned_abs();
-
-        // Calculate new position
-        let new_quantity = context.order.quantity;
-        let potential_position = current_position + new_quantity;
-
-        if potential_position > adjusted_max {
+    /// Check position limits
+    fn check_position_limits(&self, context: &ComplianceContext) -> Option<ComplianceViolation> {
+        let (adjusted_max, max_notional) = self.adjusted_limits(context);
+        let resulting_position = context.resulting_position();
+        let resulting_abs = resulting_position.unsigned_abs();
+        if resulting_abs > u128::from(adjusted_max)
+            && resulting_abs >= i128::from(context.current_position()).unsigned_abs()
+        {
             return Some(ComplianceViolation {
                 violation_type: ViolationType::PositionLimitExceeded,
                 severity: ViolationSeverity::Error,
                 description: format!(
-                    "Order would exceed position limit ({} + {} = {} > {})",
-                    current_position, new_quantity, potential_position, adjusted_max
+                    "Resulting position {resulting_position} exceeds the absolute position limit of {adjusted_max}"
                 ),
                 policy_node_id: None,
                 details: {
                     let mut d = HashMap::new();
-                    d.insert("current_position".to_string(), current_position.to_string());
-                    d.insert("order_quantity".to_string(), new_quantity.to_string());
+                    d.insert("current_position".to_string(), context.current_position().to_string());
+                    d.insert("order_quantity".to_string(), context.order.quantity.to_string());
                     d.insert("max_position".to_string(), adjusted_max.to_string());
                     d
                 },
@@ -457,14 +471,13 @@ impl ComplianceChecker {
         }
 
         // Check notional limits
-        if context.order.notional_value > limits.max_notional_exposure * multiplier {
+        if context.order.notional_value > max_notional {
             return Some(ComplianceViolation {
                 violation_type: ViolationType::PositionLimitExceeded,
                 severity: ViolationSeverity::Error,
                 description: format!(
                     "Order notional value (${:.2}) exceeds limit (${:.2})",
-                    context.order.notional_value,
-                    limits.max_notional_exposure * multiplier
+                    context.order.notional_value, max_notional
                 ),
                 policy_node_id: None,
                 details: {
@@ -473,10 +486,7 @@ impl ComplianceChecker {
                         "notional_value".to_string(),
                         context.order.notional_value.to_string(),
                     );
-                    d.insert(
-                        "max_notional".to_string(),
-                        (limits.max_notional_exposure * multiplier).to_string(),
-                    );
+                    d.insert("max_notional".to_string(), max_notional.to_string());
                     d
                 },
             });
@@ -514,22 +524,15 @@ impl ComplianceChecker {
     /// Add non-blocking warnings
     fn add_warnings(&self, result: &mut ComplianceResult, context: &ComplianceContext) {
         // Warn about approaching position limits
-        let limits = &self.policy.position_limits;
-        let current_position = context
-            .existing_positions
-            .get(&context.surface.id)
-            .copied()
-            .unwrap_or(0)
-            .unsigned_abs();
-
-        let threshold = (limits.max_position_per_surface as f64 * 0.8) as u64;
-        if current_position + context.order.quantity > threshold {
+        let (adjusted_max, _) = self.adjusted_limits(context);
+        let limit = u128::from(adjusted_max);
+        let position = context.resulting_position().unsigned_abs();
+        if limit > 0 && position * 100 > limit * 80 {
             result.warnings.push(ComplianceWarning {
                 warning_type: "POSITION_LIMIT_WARNING".to_string(),
                 message: format!(
                     "Position approaching limit ({}% utilized)",
-                    (current_position + context.order.quantity) * 100
-                        / limits.max_position_per_surface
+                    position * 100 / limit
                 ),
                 details: HashMap::new(),
             });
@@ -688,6 +691,98 @@ mod tests {
             result.violations[0].violation_type,
             ViolationType::PositionLimitExceeded
         );
+    }
+
+    #[test]
+    fn test_position_limit_accounts_for_side() {
+        let checker = ComplianceChecker::with_default_policy();
+        for (existing, side, quantity, expected) in [
+            (9_000, OrderSide::Sell, 2_000, 7_000),
+            (9_000, OrderSide::Buy, 2_000, 11_000),
+            (-9_000, OrderSide::Buy, 2_000, -7_000),
+            (-9_000, OrderSide::Sell, 2_000, -11_000),
+            (3_000, OrderSide::Sell, 15_000, -12_000),
+        ] {
+            let mut context = create_test_context();
+            context
+                .existing_positions
+                .insert(context.surface.id.clone(), existing);
+            context.order.side = side;
+            context.order.quantity = quantity;
+
+            let result = checker.check(&context);
+            assert_eq!(result.approved, i64::abs(expected) <= 10_000);
+            if result.approved {
+                assert!(!result
+                    .warnings
+                    .iter()
+                    .any(|w| w.warning_type == "POSITION_LIMIT_WARNING"));
+            } else {
+                let violation = &result.violations[0];
+                assert_eq!(
+                    violation.violation_type,
+                    ViolationType::PositionLimitExceeded
+                );
+                assert!(violation.description.contains(&expected.to_string()));
+            }
+        }
+    }
+
+    #[test]
+    fn test_position_limit_already_over_limit() {
+        let checker = ComplianceChecker::with_default_policy();
+        for (side, quantity, approved) in [
+            (OrderSide::Sell, 1_000, true),
+            (OrderSide::Buy, 1_000, false),
+            (OrderSide::Buy, 0, false),
+            (OrderSide::Sell, 24_000, false),
+        ] {
+            let mut context = create_test_context();
+            context
+                .existing_positions
+                .insert(context.surface.id.clone(), 12_000);
+            context.order.side = side;
+            context.order.quantity = quantity;
+
+            let result = checker.check(&context);
+            assert_eq!(result.approved, approved);
+            if approved {
+                assert!(result.violations.is_empty());
+                assert!(result.warnings.iter().any(|w| {
+                    w.warning_type == "POSITION_LIMIT_WARNING" && w.message.contains("110%")
+                }));
+            } else {
+                assert_eq!(
+                    result.violations[0].violation_type,
+                    ViolationType::PositionLimitExceeded
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_position_limit_warning_by_jurisdiction() {
+        let checker = ComplianceChecker::with_default_policy();
+        for (jurisdiction, quantity, percentage) in [
+            ("GB", 4_100, Some("82%")),
+            ("GB", 3_900, None),
+            ("US", 8_100, Some("81%")),
+        ] {
+            let mut context = create_test_context();
+            context.hedger.jurisdiction = jurisdiction.to_string();
+            context.order.quantity = quantity;
+
+            let result = checker.check(&context);
+            assert!(result.approved);
+            let warning = result
+                .warnings
+                .iter()
+                .find(|w| w.warning_type == "POSITION_LIMIT_WARNING");
+            match percentage {
+                Some(value) => assert!(warning.unwrap().message.contains(value)),
+                None => assert!(warning.is_none()),
+            }
+        }
     }
 
     #[test]

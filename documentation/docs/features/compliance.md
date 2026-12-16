@@ -79,11 +79,11 @@ check:
 | 3 | Hedger is retail and the jurisdiction blocks retail | Rejected (`RetailBlock`) |
 | 4 | Hedger is `Tier3` (read-only) | Rejected (`InsufficientTier`) |
 | 5 | Surface is not EQC-approved | Rejected (`SurfaceNotApproved`) |
-| 6 | Existing position + order quantity exceeds the per-surface limit, or order notional exceeds the notional limit | Rejected (`PositionLimitExceeded`) |
+| 6 | The order leaves the absolute position above the per-surface limit without reducing it, or order notional exceeds the notional limit | Rejected (`PositionLimitExceeded`) |
 | 7 | MNPI attestation required and no valid `MNPI_ATTESTATION` supplied | `RequiresAttestation`, with an `AttestationRequirement` |
 
 An approved result can still carry warnings: `POSITION_LIMIT_WARNING` above
-80% of the per-surface limit, and one `REQUIRED_DISCLOSURE` per disclosure
+80% of the jurisdiction's per-surface limit, and one `REQUIRED_DISCLOSURE` per disclosure
 for the hedger's jurisdiction.
 
 ```rust
