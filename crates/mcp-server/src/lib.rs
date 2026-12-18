@@ -496,7 +496,7 @@ impl EventIndexMcp {
         out["jurisdiction_rule_found"] = json!(rule_found);
         if !rule_found {
             out["note"] = json!(format!(
-                "No jurisdiction rule configured for '{jurisdiction}'; jurisdiction and retail checks were skipped. Use ISO 3166-1 alpha-2 codes (e.g. GB, not UK)."
+                "No jurisdiction rule configured for '{jurisdiction}', so the order is blocked (UnknownJurisdiction). Use ISO 3166-1 alpha-2 codes (e.g. GB, not UK)."
             ));
         }
         Ok(CallToolResult::structured(out))

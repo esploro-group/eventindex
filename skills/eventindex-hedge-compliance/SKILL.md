@@ -21,7 +21,7 @@ description: Pre-check a proposed hedge order against the EventIndex compliance 
    - `existing_position`: the hedger's current signed position on that surface from `get_portfolio` (0 if none). The limit check depends on it and on `side`.
    - Call `get_compliance_policy` if the user asks what is blocked or what the limits are.
 3. **Check.** Call `check_order_compliance` with those values.
-4. **Read the result.** Report `approved` and `decision`, every entry in `violations` and `warnings`, and any required attestations. If `jurisdiction_rule_found` is false, quote the `note`: jurisdiction and retail checks were skipped, so an approval is not a clean pass.
+4. **Read the result.** Report `approved` and `decision`, every entry in `violations` and `warnings`, and any required attestations. If `jurisdiction_rule_found` is false, quote the `note`: the policy has no rule for that code, so the order is blocked (`UnknownJurisdiction`). Check the code with the user (ISO alpha-2: `GB`, not `UK`) rather than reporting a rejection on a typo.
 5. **What would change it.** If the order is rejected, you may re-run the check with one changed input the user controls (a smaller quantity, an MNPI attestation) and report both results. Label the second as a what-if.
 
 ## Report template

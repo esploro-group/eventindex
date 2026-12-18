@@ -239,6 +239,11 @@ async fn compliance_decisions_follow_the_policy_graph() {
         structured(&unknown)["jurisdiction_rule_found"],
         json!(false)
     );
+    assert_eq!(structured(&unknown)["approved"], json!(false));
+    assert_eq!(
+        structured(&unknown)["violations"][0]["violation_type"],
+        json!("UnknownJurisdiction")
+    );
     assert!(structured(&unknown)["note"]
         .as_str()
         .unwrap()

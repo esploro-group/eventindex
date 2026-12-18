@@ -74,13 +74,20 @@ check:
 
 | # | Check | Outcome on failure (`ViolationType`) |
 |---|-------|--------------------------------------|
-| 1 | Surface taxonomy is blocked | Rejected (`TaxonomyBlock`) |
-| 2 | Jurisdiction disallows institutional trading | Rejected (`JurisdictionBlock`) |
-| 3 | Hedger is retail and the jurisdiction blocks retail | Rejected (`RetailBlock`) |
-| 4 | Hedger is `Tier3` (read-only) | Rejected (`InsufficientTier`) |
-| 5 | Surface is not EQC-approved | Rejected (`SurfaceNotApproved`) |
-| 6 | The order leaves the absolute position above the per-surface limit without reducing it, or order notional exceeds the notional limit | Rejected (`PositionLimitExceeded`) |
-| 7 | MNPI attestation required and no valid `MNPI_ATTESTATION` supplied | `RequiresAttestation`, with an `AttestationRequirement` |
+| 1 | Hedger's `compliance_status` is not `Approved` (`Pending`, `Suspended` or `Rejected`) | Rejected (`HedgerNotApproved`) |
+| 2 | Surface taxonomy is blocked | Rejected (`TaxonomyBlock`) |
+| 3 | The hedger's jurisdiction has no rule in the policy, or its rule disallows institutional trading | Rejected (`UnknownJurisdiction` or `JurisdictionBlock`) |
+| 4 | Hedger is retail and the jurisdiction blocks retail | Rejected (`RetailBlock`) |
+| 5 | Hedger is `Tier3` (read-only) | Rejected (`InsufficientTier`) |
+| 6 | Surface is not EQC-approved | Rejected (`SurfaceNotApproved`) |
+| 7 | The order leaves the absolute position above the per-surface limit without reducing it, or order notional exceeds the notional limit | Rejected (`PositionLimitExceeded`) |
+| 8 | MNPI attestation required and no valid `MNPI_ATTESTATION` supplied | `RequiresAttestation`, with an `AttestationRequirement` |
+
+The check fails closed. A hedger whose status is not `Approved` is blocked,
+and so is a hedger whose jurisdiction code has no rule in the policy (a typo,
+`XX`, or a country nobody has added yet), retail or institutional.
+`ComplianceRouter::is_jurisdiction_allowed` likewise returns `false` for a
+code with no rule.
 
 An approved result can still carry warnings: `POSITION_LIMIT_WARNING` above
 80% of the jurisdiction's per-surface limit, and one `REQUIRED_DISCLOSURE` per disclosure

@@ -160,7 +160,8 @@ Use the eventindex MCP tools. Every number you report must come from a tool resu
 2. Compliance: before proposing any hedge, call `check_order_compliance`. Take `taxonomy` from the
    surface's category in `list_surfaces` and `existing_position` from `get_portfolio`; ask the user
    for jurisdiction (ISO alpha-2), tier and retail status. Quote `decision`, `violations` and
-   `warnings`. If `jurisdiction_rule_found` is false, the jurisdiction and retail checks were skipped.
+   `warnings`. If `jurisdiction_rule_found` is false, the order is blocked because the policy has no
+   rule for that code; check the code with the user.
    Config `blocked_jurisdictions` are not applied by the MCP server yet (#3).
 3. Simulation: `simulate_hedge_scenario` with the budget from the user and risks from
    `get_unhedged_exposures` or the user. Report the seed and every input's source.

@@ -81,6 +81,10 @@ pub enum ViolationType {
     BlackoutPeriod,
     InsufficientTier,
     SurfaceNotApproved,
+    /// The hedger's jurisdiction has no rule in the policy
+    UnknownJurisdiction,
+    /// The hedger's compliance status is not `Approved`
+    HedgerNotApproved,
     AttestationRequired,
     CustomViolation,
 }
@@ -213,7 +217,20 @@ impl ComplianceChecker {
             "Starting compliance check"
         );
 
-        // 1. Check taxonomy blocks (highest priority)
+        // 1. Only approved hedgers may place orders
+        if let Some(violation) = self.check_hedger_status(&context.hedger) {
+            result.violations.push(violation);
+            result.approved = false;
+            result.decision = ComplianceDecision::Rejected {
+                reason: format!(
+                    "Hedger compliance status is {:?}, not Approved",
+                    context.hedger.compliance_status
+                ),
+            };
+            return result;
+        }
+
+        // 2. Check taxonomy blocks
         if let Some(violation) = self.check_taxonomy(&context.surface) {
             result.violations.push(violation);
             result.approved = false;
@@ -223,17 +240,23 @@ impl ComplianceChecker {
             return result;
         }
 
-        // 2. Check jurisdiction rules
+        // 3. Check jurisdiction rules (an unknown jurisdiction is blocked)
         if let Some(violation) = self.check_jurisdiction(&context.hedger) {
+            let reason = if violation.violation_type == ViolationType::UnknownJurisdiction {
+                format!(
+                    "No jurisdiction rule for '{}'; unknown jurisdictions are blocked",
+                    context.hedger.jurisdiction
+                )
+            } else {
+                "Order blocked by jurisdiction rules".to_string()
+            };
             result.violations.push(violation);
             result.approved = false;
-            result.decision = ComplianceDecision::Rejected {
-                reason: "Order blocked by jurisdiction rules".to_string(),
-            };
+            result.decision = ComplianceDecision::Rejected { reason };
             return result;
         }
 
-        // 3. Check retail restrictions
+        // 4. Check retail restrictions
         if let Some(violation) = self.check_retail_restrictions(&context.hedger) {
             result.violations.push(violation);
             result.approved = false;
@@ -243,7 +266,7 @@ impl ComplianceChecker {
             return result;
         }
 
-        // 4. Check hedger tier
+        // 5. Check hedger tier
         if let Some(violation) = self.check_hedger_tier(&context.hedger) {
             result.violations.push(violation);
             result.approved = false;
@@ -253,7 +276,7 @@ impl ComplianceChecker {
             return result;
         }
 
-        // 5. Check surface approval (EQC)
+        // 6. Check surface approval (EQC)
         if let Some(violation) = self.check_surface_approval(&context.surface) {
             result.violations.push(violation);
             result.approved = false;
@@ -263,7 +286,7 @@ impl ComplianceChecker {
             return result;
         }
 
-        // 6. Check position limits
+        // 7. Check position limits
         if let Some(violation) = self.check_position_limits(context) {
             result.violations.push(violation);
             result.approved = false;
@@ -273,7 +296,7 @@ impl ComplianceChecker {
             return result;
         }
 
-        // 7. Check MNPI attestation
+        // 8. Check MNPI attestation
         if let Some(requirement) = self.check_mnpi_attestation(context) {
             // Check if valid attestation exists
             let has_valid_attestation = context.attestations.iter().any(|a| {
@@ -290,7 +313,7 @@ impl ComplianceChecker {
             }
         }
 
-        // 8. Add any warnings
+        // 9. Add any warnings
         self.add_warnings(&mut result, context);
 
         info!(
@@ -301,6 +324,31 @@ impl ComplianceChecker {
         );
 
         result
+    }
+
+    /// Check that the hedger's compliance status is `Approved`
+    fn check_hedger_status(&self, hedger: &HedgerInfo) -> Option<ComplianceViolation> {
+        if matches!(hedger.compliance_status, ComplianceStatus::Approved) {
+            return None;
+        }
+
+        let status = format!("{:?}", hedger.compliance_status);
+        warn!(hedger_id = %hedger.id, status = %status, "Hedger not approved");
+
+        Some(ComplianceViolation {
+            violation_type: ViolationType::HedgerNotApproved,
+            severity: ViolationSeverity::Critical,
+            description: format!(
+                "Hedger compliance status is {status}; only Approved hedgers may place orders"
+            ),
+            policy_node_id: None,
+            details: {
+                let mut d = HashMap::new();
+                d.insert("hedger_id".to_string(), hedger.id.clone());
+                d.insert("compliance_status".to_string(), status);
+                d
+            },
+        })
     }
 
     /// Check taxonomy restrictions
@@ -334,7 +382,25 @@ impl ComplianceChecker {
 
     /// Check jurisdiction rules
     fn check_jurisdiction(&self, hedger: &HedgerInfo) -> Option<ComplianceViolation> {
-        let jurisdiction = self.policy.get_jurisdiction(&hedger.jurisdiction)?;
+        let Some(jurisdiction) = self.policy.get_jurisdiction(&hedger.jurisdiction) else {
+            // Fail closed: a code with no rule (a typo, `XX`, a country nobody
+            // added yet) is blocked rather than treated as allowed.
+            warn!(jurisdiction = %hedger.jurisdiction, "Unknown jurisdiction");
+            return Some(ComplianceViolation {
+                violation_type: ViolationType::UnknownJurisdiction,
+                severity: ViolationSeverity::Critical,
+                description: format!(
+                    "No jurisdiction rule for '{}'; orders from unknown jurisdictions are blocked",
+                    hedger.jurisdiction
+                ),
+                policy_node_id: None,
+                details: {
+                    let mut d = HashMap::new();
+                    d.insert("jurisdiction".to_string(), hedger.jurisdiction.clone());
+                    d
+                },
+            });
+        };
 
         // Check if jurisdiction has specific blocks
         if !jurisdiction.institutional_allowed && !hedger.is_retail {
@@ -569,7 +635,7 @@ impl ComplianceChecker {
                     policy.institutional_allowed
                 }
             }
-            None => true, // Unknown jurisdictions default to allowed
+            None => false, // Unknown jurisdictions are blocked
         }
     }
 }
@@ -855,7 +921,90 @@ mod tests {
         // US retail - blocked
         assert!(!checker.check_jurisdiction_only("US", true));
 
-        // Unknown jurisdiction - defaults to allowed
-        assert!(checker.check_jurisdiction_only("XX", false));
+        // Unknown jurisdiction - blocked for retail and institutional
+        assert!(!checker.check_jurisdiction_only("XX", false));
+        assert!(!checker.check_jurisdiction_only("XX", true));
+    }
+
+    #[test]
+    fn test_unknown_jurisdiction_blocked() {
+        let checker = ComplianceChecker::with_default_policy();
+        for is_retail in [false, true] {
+            let mut context = create_test_context();
+            context.hedger.jurisdiction = "XX".to_string();
+            context.hedger.is_retail = is_retail;
+
+            let result = checker.check(&context);
+
+            assert!(!result.approved);
+            assert_eq!(result.violations.len(), 1);
+            let violation = &result.violations[0];
+            assert_eq!(violation.violation_type, ViolationType::UnknownJurisdiction);
+            assert!(violation.description.contains("'XX'"));
+            match &result.decision {
+                ComplianceDecision::Rejected { reason } => assert!(reason.contains("'XX'")),
+                other => panic!("expected Rejected, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn test_non_approved_hedger_blocked() {
+        let checker = ComplianceChecker::with_default_policy();
+        for (status, name) in [
+            (ComplianceStatus::Pending, "Pending"),
+            (ComplianceStatus::Suspended, "Suspended"),
+            (ComplianceStatus::Rejected, "Rejected"),
+        ] {
+            let mut context = create_test_context();
+            context.hedger.compliance_status = status;
+
+            let result = checker.check(&context);
+
+            assert!(!result.approved);
+            assert_eq!(result.violations.len(), 1);
+            let violation = &result.violations[0];
+            assert_eq!(violation.violation_type, ViolationType::HedgerNotApproved);
+            assert!(violation.description.contains(name));
+            assert_eq!(violation.details["compliance_status"], name);
+            match &result.decision {
+                ComplianceDecision::Rejected { reason } => assert!(reason.contains(name)),
+                other => panic!("expected Rejected, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn test_non_approved_hedger_blocked_before_other_checks() {
+        // A suspended hedger is reported as suspended even when the order
+        // would also fail a later check.
+        let checker = ComplianceChecker::with_default_policy();
+        let mut context = create_test_context();
+        context.hedger.compliance_status = ComplianceStatus::Suspended;
+        context.hedger.jurisdiction = "XX".to_string();
+        context.surface.taxonomy = "sports".to_string();
+
+        let result = checker.check(&context);
+
+        assert!(!result.approved);
+        assert_eq!(result.violations.len(), 1);
+        assert_eq!(
+            result.violations[0].violation_type,
+            ViolationType::HedgerNotApproved
+        );
+    }
+
+    #[test]
+    fn test_approved_hedger_in_known_jurisdiction_unchanged() {
+        let checker = ComplianceChecker::with_default_policy();
+        for jurisdiction in ["US", "GB"] {
+            let mut context = create_test_context();
+            context.hedger.jurisdiction = jurisdiction.to_string();
+
+            let result = checker.check(&context);
+
+            assert!(result.approved, "{jurisdiction} should be approved");
+            assert!(result.violations.is_empty());
+        }
     }
 }
