@@ -1,0 +1,6 @@
+tools:
+  "eventindex.submit_order":
+    effect: write
+    amount: notional_usd
+  "eventindex.*":
+    effect: deny
