@@ -534,6 +534,107 @@ impl EventIndexMcp {
         tools.sort_by(|a, b| a.name.cmp(&b.name));
         tools
     }
+
+    /// Run the checks behind `eventindex-mcp --self-check` through the same code
+    /// the tools use, without an MCP client: the server advertises every tool its
+    /// router defines and all are read-only, `list_hedgers` returns at least one
+    /// hedger, and an order on a `sports` surface for `HEDGE-PHARMA-001` is
+    /// rejected.
+    pub async fn self_check(&self) -> Vec<SelfCheck> {
+        // The expected catalogue comes from the `#[tool]` methods themselves (a
+        // fresh router), so adding a tool doesn't need a change here.
+        let expected = Self::tool_router().list_all().len();
+        let tools = self.list_tool_definitions();
+        let read_only = tools
+            .iter()
+            .all(|t| t.annotations.as_ref().and_then(|a| a.read_only_hint) == Some(true));
+        let mut checks = vec![SelfCheck {
+            name: "tool catalogue",
+            ok: expected > 0 && tools.len() == expected && read_only,
+            detail: if read_only {
+                format!("{} of {expected} tools, all read-only", tools.len())
+            } else {
+                format!("{} of {expected} tools, not all read-only", tools.len())
+            },
+        }];
+
+        let hedgers = match self.list_hedgers().await {
+            Ok(result) => result
+                .structured_content
+                .as_ref()
+                .and_then(|v| v["hedgers"].as_array())
+                .map(|a| a.len())
+                .unwrap_or(0),
+            Err(_) => 0,
+        };
+        checks.push(SelfCheck {
+            name: "list_hedgers",
+            ok: hedgers > 0,
+            detail: format!("{hedgers} hedger(s)"),
+        });
+
+        let order = ComplianceCheckParams {
+            hedger_id: "HEDGE-PHARMA-001".into(),
+            jurisdiction: "US".into(),
+            tier: default_tier(),
+            is_retail: false,
+            roles: Vec::new(),
+            surface_id: "FDA-APPROVAL-XYZ-2025".into(),
+            taxonomy: "sports".into(),
+            eqc_approved: true,
+            side: default_side(),
+            quantity: 1000,
+            notional_usd: 630_000.0,
+            existing_position: 0,
+            has_mnpi_attestation: false,
+        };
+        let (rejected, detail) = match self.check_order_compliance(Parameters(order)).await {
+            Ok(result) => {
+                let out = result.structured_content.unwrap_or(Value::Null);
+                let blocked = out["approved"] == json!(false)
+                    && out["violations"]
+                        .as_array()
+                        .is_some_and(|v| v.iter().any(|v| v["violation_type"] == "TaxonomyBlock"));
+                let detail = if blocked {
+                    "sports order for HEDGE-PHARMA-001 rejected (TaxonomyBlock)".to_string()
+                } else {
+                    format!(
+                        "sports order for HEDGE-PHARMA-001 was not rejected by the taxonomy block (approved: {})",
+                        out["approved"]
+                    )
+                };
+                (blocked, detail)
+            }
+            Err(e) => (
+                false,
+                format!("check_order_compliance failed: {}", e.message),
+            ),
+        };
+        checks.push(SelfCheck {
+            name: "compliance",
+            ok: rejected,
+            detail,
+        });
+        checks
+    }
+}
+
+/// One result line of `eventindex-mcp --self-check`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelfCheck {
+    /// Short name of the check.
+    pub name: &'static str,
+    /// Whether the check passed.
+    pub ok: bool,
+    /// What was observed.
+    pub detail: String,
+}
+
+impl std::fmt::Display for SelfCheck {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let status = if self.ok { "ok" } else { "FAIL" };
+        write!(f, "{status} {}: {}", self.name, self.detail)
+    }
 }
 
 /// Translate the flat tool input into the FP&A crate's scenario model.

@@ -53,6 +53,7 @@ built-in demo dataset.
 |---|---|---|
 | `-c`, `--config <FILE>` | `EVENTINDEX_CONFIG` | Optional `eventindex.toml`; its `[modules.compliance_router].blocked_taxonomies` are added to the default compliance policy. |
 | `--list-tools` | | Print the tool catalogue as JSON and exit. |
+| `--self-check` | | Run the doctor checks (tool catalogue, `list_hedgers`, a blocked `sports` order) with the same policy as a normal start, print one `ok` or `FAIL` line per check and exit non-zero if any fails. |
 
 Logs go to stderr because stdout carries the MCP protocol.
 

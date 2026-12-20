@@ -305,6 +305,7 @@ VaR and CVaR are measured from each case's own expected value.
 | Symptom | Fix |
 |---|---|
 | The `eventindex` MCP server shows as failed | Run `eventindex-mcp --version` in a new shell. If it is missing, install it (see [Install eventindex-mcp](#install-eventindex-mcp)). GUI apps may not see your shell's `PATH`: set `EVENTINDEX_MCP_BIN` (plugin) or use the absolute path from `which eventindex-mcp` as `command`. |
+| The server shows as failed but `eventindex-mcp --version` works | Run `eventindex-mcp --self-check` (with `--config` if you use one). It prints one `ok` or `FAIL` line per check and exits non-zero if any fails. If every line is `ok`, the binary works and the harness's MCP configuration (`command`, `PATH`, environment) is at fault. |
 | `cargo install` fails building a C/C++ dependency | Install a C/C++ toolchain (`build-essential` on Debian and Ubuntu, Xcode command-line tools on macOS) and retry. |
 | `get_portfolio` says the hedger was not found | Only the demo hedgers exist ([#16](https://github.com/esploro-group/eventindex/issues/16)); call `list_hedgers`. |
 | `check_order_compliance` approves with `jurisdiction_rule_found: false` | No rule exists for that code, so jurisdiction and retail checks were skipped. Use ISO 3166-1 alpha-2 codes (`GB`, not `UK`). |

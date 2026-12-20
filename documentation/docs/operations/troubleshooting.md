@@ -5,6 +5,7 @@
 ```bash
 curl -s localhost:8080/health               # terminal API is up
 eventindex-mcp --list-tools | head          # MCP binary runs and lists its tools
+eventindex-mcp --self-check                 # one ok/FAIL line per check, non-zero exit on failure
 RUST_LOG=debug eventindex-api               # verbose API logs
 ```
 

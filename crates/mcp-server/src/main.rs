@@ -14,8 +14,14 @@ struct Args {
     config: Option<PathBuf>,
 
     /// Print the tool catalogue as JSON and exit.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "self_check")]
     list_tools: bool,
+
+    /// Run the doctor checks (tool catalogue, `list_hedgers`, a blocked `sports`
+    /// order) with the same policy as a normal start, print one `ok` or `FAIL`
+    /// line per check and exit non-zero if any fails.
+    #[arg(long)]
+    self_check: bool,
 }
 
 #[tokio::main]
@@ -35,6 +41,17 @@ async fn main() -> anyhow::Result<()> {
         None => Vec::new(),
     };
     let server = EventIndexMcp::new(policy_with_extra_blocks(extra));
+
+    if args.self_check {
+        let checks = server.self_check().await;
+        for check in &checks {
+            println!("{check}");
+        }
+        if checks.iter().any(|c| !c.ok) {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
 
     if args.list_tools {
         let tools = server.list_tool_definitions();
