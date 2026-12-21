@@ -197,6 +197,8 @@ con.sql("SELECT priority, sum(estimated_impact * probability) AS expected FROM e
   <img src="docs/assets/screenshots/duckdb.png" width="820" alt="examples/python/treasury_report.py pulling HEDGE-PHARMA-001 from eventindex-api into DuckDB and Parquet" />
 </p>
 
+**Used by [shadowdesk](https://github.com/esploro-group/shadowdesk).** shadowdesk's event-risk overlay reads eventindex through the Python SDK (`list_surfaces`, and `get_exposures` and `get_positions` for a hedger id you name) and blocks or cuts new exposure ahead of events. It makes read calls only and never calls `submit_order` or `cancel_order`.
+
 ## Architecture
 
 ```mermaid
