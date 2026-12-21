@@ -1,6 +1,8 @@
 //! End-to-end MCP protocol tests: a real rmcp client talks to the server over
 //! an in-memory duplex pipe (the same framing as stdio).
 
+use api_gateway::PortfolioService;
+use compliance_router::PolicyGraph;
 use eventindex_mcp::{policy_with_extra_blocks, EventIndexMcp};
 use rmcp::{
     model::{CallToolRequestParams, CallToolResult, ClientConfig},
@@ -285,6 +287,61 @@ async fn config_blocked_taxonomies_extend_the_policy() {
     assert!(blocked.contains(&json!("crime")));
     assert!(blocked.contains(&json!("sports")));
     client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn compliance_results_include_deterministic_policy_and_event_set_hashes() {
+    let c1 = connect(EventIndexMcp::default()).await;
+    let c2 = connect(EventIndexMcp::default()).await;
+
+    let pol1_res = call(&c1, "get_compliance_policy", json!({})).await;
+    let pol2_res = call(&c2, "get_compliance_policy", json!({})).await;
+    let chk1_res = call(&c1, "check_order_compliance", order(json!({}))).await;
+    let chk_blocked_res = call(
+        &c1,
+        "check_order_compliance",
+        order(json!({"taxonomy": "sports"})),
+    )
+    .await;
+
+    let pol1 = structured(&pol1_res);
+    let pol2 = structured(&pol2_res);
+    let chk1 = structured(&chk1_res);
+    let chk_blocked = structured(&chk_blocked_res);
+
+    let p_hash = pol1["policy_hash"].as_str().unwrap();
+    let e_hash = pol1["event_set_hash"].as_str().unwrap();
+    assert_eq!(p_hash.len(), 64);
+    assert_eq!(e_hash.len(), 64);
+    assert_eq!(pol2["policy_hash"], json!(p_hash));
+    assert_eq!(pol2["event_set_hash"], json!(e_hash));
+    assert_eq!(chk1["policy_hash"], json!(p_hash));
+    assert_eq!(chk1["event_set_hash"], json!(e_hash));
+    assert_eq!(chk_blocked["policy_hash"], json!(p_hash));
+    assert_eq!(chk_blocked["event_set_hash"], json!(e_hash));
+
+    // Changing the policy updates only policy_hash.
+    let c_pol = connect(EventIndexMcp::new(policy_with_extra_blocks(["crime"]))).await;
+    let chk_pol_res = call(&c_pol, "check_order_compliance", order(json!({}))).await;
+    let chk_pol = structured(&chk_pol_res);
+    assert_ne!(chk_pol["policy_hash"], json!(p_hash));
+    assert_eq!(chk_pol["event_set_hash"], json!(e_hash));
+
+    // Changing the event set updates only event_set_hash.
+    let c_evt = connect(EventIndexMcp::with_portfolio(
+        PolicyGraph::new(),
+        PortfolioService::new(),
+    ))
+    .await;
+    let chk_evt_res = call(&c_evt, "check_order_compliance", order(json!({}))).await;
+    let chk_evt = structured(&chk_evt_res);
+    assert_eq!(chk_evt["policy_hash"], json!(p_hash));
+    assert_ne!(chk_evt["event_set_hash"], json!(e_hash));
+
+    c1.cancel().await.unwrap();
+    c2.cancel().await.unwrap();
+    c_pol.cancel().await.unwrap();
+    c_evt.cancel().await.unwrap();
 }
 
 #[tokio::test]

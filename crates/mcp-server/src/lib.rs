@@ -22,8 +22,8 @@ use api_gateway::{
 };
 use chrono::{DateTime, Utc};
 use compliance_router::{
-    Attestation, ComplianceChecker, ComplianceContext, HedgerInfo, OrderInfo, PolicyGraph,
-    SurfaceInfo,
+    sha256_hex, Attestation, ComplianceChecker, ComplianceContext, HedgerInfo, OrderInfo,
+    PolicyGraph, SurfaceInfo,
 };
 use eventindex_shared::{ComplianceStatus, HedgerTier, OrderSide};
 use fpa::{
@@ -250,13 +250,38 @@ pub fn blocked_taxonomies_from_config(path: &std::path::Path) -> anyhow::Result<
 impl EventIndexMcp {
     /// Create a server backed by the demo portfolio dataset and the given compliance policy.
     pub fn new(policy: PolicyGraph) -> Self {
+        Self::with_portfolio(policy, PortfolioService::with_sample_data())
+    }
+
+    /// Create a server with an explicit portfolio service and compliance policy.
+    pub fn with_portfolio(policy: PolicyGraph, portfolio: PortfolioService) -> Self {
         let checker = ComplianceChecker::new(policy.clone());
         Self {
-            portfolio: Arc::new(PortfolioService::with_sample_data()),
+            portfolio: Arc::new(portfolio),
             policy: Arc::new(policy),
             checker: Arc::new(checker),
             tool_router: Self::tool_router(),
         }
+    }
+
+    fn event_set_hash(&self) -> Result<String, ErrorData> {
+        let mut surfaces = self.portfolio.list_surfaces();
+        surfaces.sort_by(|a, b| a.surface_id.cmp(&b.surface_id));
+        let canonical: Vec<Value> = surfaces
+            .iter()
+            .map(|s| {
+                json!({
+                    "surface_id": s.surface_id,
+                    "name": s.name,
+                    "category": s.category,
+                    "status": s.status,
+                    "expected_resolution": s.expected_resolution.map(|d| d.date_naive().to_string()),
+                })
+            })
+            .collect();
+        let bytes = serde_json::to_vec(&canonical)
+            .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+        Ok(sha256_hex(&bytes))
     }
 
     #[tool(
@@ -421,6 +446,8 @@ impl EventIndexMcp {
         jurisdictions.sort_by(|a, b| a["code"].as_str().cmp(&b["code"].as_str()));
         Ok(CallToolResult::structured(json!({
             "policy_version": self.policy.version,
+            "policy_hash": self.policy.canonical_hash(),
+            "event_set_hash": self.event_set_hash()?,
             "blocked_taxonomies": blocked,
             "jurisdictions": jurisdictions,
             "position_limits": to_value(&self.policy.position_limits)?,
@@ -496,6 +523,8 @@ impl EventIndexMcp {
         };
         let result = self.checker.check(&ctx);
         let mut out = to_value(&result)?;
+        out["policy_hash"] = json!(self.policy.canonical_hash());
+        out["event_set_hash"] = json!(self.event_set_hash()?);
         let rule_found = self.policy.get_jurisdiction(&jurisdiction).is_some();
         out["jurisdiction_rule_found"] = json!(rule_found);
         if !rule_found {

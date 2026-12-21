@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Unique identifier for policy nodes
 pub type PolicyNodeId = String;
@@ -257,6 +258,80 @@ impl PolicyGraph {
         self.edges.push(edge);
         self.updated_at = Utc::now();
     }
+
+    /// SHA-256 hex digest over a canonical JSON form of the policy rules.
+    ///
+    /// Excludes volatile metadata (`updated_at`) and sorts all maps/sets so
+    /// identical policy content hashes identically across restarts.
+    pub fn canonical_hash(&self) -> String {
+        let mut blocked_taxonomies: Vec<&str> =
+            self.blocked_taxonomies.iter().map(String::as_str).collect();
+        blocked_taxonomies.sort_unstable();
+
+        let mut nodes: BTreeMap<&str, &PolicyNode> = BTreeMap::new();
+        for (id, node) in &self.nodes {
+            nodes.insert(id.as_str(), node);
+        }
+
+        let mut edges: Vec<serde_json::Value> = self
+            .edges
+            .iter()
+            .filter_map(|e| serde_json::to_value(e).ok())
+            .collect();
+        edges.sort_by_key(|v| v.to_string());
+
+        let mut jurisdiction_rules: BTreeMap<&str, serde_json::Value> = BTreeMap::new();
+        for (code, j) in &self.jurisdiction_rules {
+            let mut blocked_surfaces: Vec<&str> =
+                j.blocked_surfaces.iter().map(String::as_str).collect();
+            blocked_surfaces.sort_unstable();
+            jurisdiction_rules.insert(
+                code.as_str(),
+                serde_json::json!({
+                    "code": j.code,
+                    "name": j.name,
+                    "retail_allowed": j.retail_allowed,
+                    "institutional_allowed": j.institutional_allowed,
+                    "required_disclosures": j.required_disclosures,
+                    "blocked_surfaces": blocked_surfaces,
+                    "max_position_multiplier": j.max_position_multiplier,
+                }),
+            );
+        }
+
+        let mut enhanced_surfaces: Vec<&str> = self
+            .mnpi_config
+            .enhanced_surfaces
+            .iter()
+            .map(String::as_str)
+            .collect();
+        enhanced_surfaces.sort_unstable();
+
+        let payload = serde_json::json!({
+            "version": self.version,
+            "nodes": nodes,
+            "edges": edges,
+            "blocked_taxonomies": blocked_taxonomies,
+            "jurisdiction_rules": jurisdiction_rules,
+            "position_limits": self.position_limits,
+            "mnpi_config": {
+                "require_pre_order_attestation": self.mnpi_config.require_pre_order_attestation,
+                "attestation_validity_hours": self.mnpi_config.attestation_validity_hours,
+                "enhanced_surfaces": enhanced_surfaces,
+                "covered_roles": self.mnpi_config.covered_roles,
+            },
+        });
+        let bytes = serde_json::to_vec(&payload).expect("canonical policy JSON serialization");
+        sha256_hex(&bytes)
+    }
+}
+
+/// Lowercase hex SHA-256 digest helper shared across policy and event-set hashing.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Individual policy node in the graph
@@ -577,5 +652,19 @@ mod tests {
 
         assert_eq!(graph.version, initial_version + 1);
         assert!(graph.nodes.contains_key("test-node"));
+    }
+
+    #[test]
+    fn canonical_hash_is_stable_across_instances_and_tracks_changes() {
+        let g1 = PolicyGraph::new();
+        let g2 = PolicyGraph::new();
+        let h1 = g1.canonical_hash();
+        let h2 = g2.canonical_hash();
+        assert_eq!(h1.len(), 64);
+        assert_eq!(h1, h2);
+
+        let mut modified = PolicyGraph::new();
+        modified.block_taxonomies(["crypto"]);
+        assert_ne!(modified.canonical_hash(), h1);
     }
 }
