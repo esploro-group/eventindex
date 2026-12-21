@@ -268,15 +268,25 @@ impl PolicyGraph {
             self.blocked_taxonomies.iter().map(String::as_str).collect();
         blocked_taxonomies.sort_unstable();
 
-        let mut nodes: BTreeMap<&str, &PolicyNode> = BTreeMap::new();
+        let mut nodes: BTreeMap<&str, serde_json::Value> = BTreeMap::new();
         for (id, node) in &self.nodes {
-            nodes.insert(id.as_str(), node);
+            nodes.insert(
+                id.as_str(),
+                serde_json::json!({
+                    "id": node.id,
+                    "name": node.name,
+                    "description": node.description,
+                    "node_type": node.node_type,
+                    "enabled": node.enabled,
+                    "priority": node.priority,
+                }),
+            );
         }
 
         let mut edges: Vec<serde_json::Value> = self
             .edges
             .iter()
-            .filter_map(|e| serde_json::to_value(e).ok())
+            .map(|e| serde_json::to_value(e).expect("canonical policy edge JSON serialization"))
             .collect();
         edges.sort_by_key(|v| v.to_string());
 
@@ -666,5 +676,26 @@ mod tests {
         let mut modified = PolicyGraph::new();
         modified.block_taxonomies(["crypto"]);
         assert_ne!(modified.canonical_hash(), h1);
+
+        let mut g_early = PolicyGraph::new();
+        let mut g_late = PolicyGraph::new();
+        let node_early = PolicyNode {
+            id: "node-1".to_string(),
+            name: "Block small qty".to_string(),
+            description: "Deterministic rule".to_string(),
+            node_type: PolicyNodeType::StaticRule(StaticRule {
+                conditions: vec![],
+                action: RuleAction::Allow,
+                combine_logic: CombineLogic::All,
+            }),
+            enabled: true,
+            priority: 50,
+            created_at: DateTime::from_timestamp(1_700_000_000, 0).expect("valid timestamp"),
+        };
+        let mut node_late = node_early.clone();
+        node_late.created_at = DateTime::from_timestamp(1_800_000_000, 0).expect("valid timestamp");
+        g_early.add_node(node_early);
+        g_late.add_node(node_late);
+        assert_eq!(g_early.canonical_hash(), g_late.canonical_hash());
     }
 }
