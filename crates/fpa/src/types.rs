@@ -95,7 +95,9 @@ pub enum Distribution {
     Triangular { min: f64, mode: f64, max: f64 },
     /// Uniform distribution
     Uniform { min: f64, max: f64 },
-    /// Log-normal distribution
+    /// Log-normal distribution where `mean` and `std_dev` are the mean and
+    /// standard deviation of ln X, not of the sampled result.
+    /// Sampled values are always positive.
     LogNormal { mean: f64, std_dev: f64 },
     /// Beta distribution (for probabilities)
     Beta { alpha: f64, beta: f64 },

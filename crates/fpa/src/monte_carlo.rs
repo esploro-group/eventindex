@@ -553,6 +553,113 @@ mod tests {
         assert_eq!(sample, 42.0);
     }
 
+    // Reference means and support follow the NIST/SEMATECH e-Handbook of
+    // Statistical Methods, section 1.3.6.6 (Gallery of Distributions).
+    // The triangular mean is (min + mode + max) / 3 on [min, max].
+    #[test]
+    fn test_triangular_distribution_sampling() {
+        let engine = MonteCarloEngine::default();
+        let mut rng = StdRng::seed_from_u64(42);
+        let min = 200_000.0;
+        let mode = 500_000.0;
+        let max = 1_000_000.0;
+        let dist = Distribution::Triangular { min, mode, max };
+        let count = 100_000_u32;
+        let samples: Vec<f64> = (0..count)
+            .map(|_| engine.sample_distribution(&dist, &mut rng))
+            .collect();
+        assert!(samples.iter().all(|x| (min..=max).contains(x)));
+        let mean: f64 = samples.iter().sum::<f64>() / f64::from(count);
+        let expected = (min + mode + max) / 3.0;
+        let rel_err = (mean - expected).abs() / expected;
+        assert!(
+            rel_err < 0.01,
+            "expected mean within 1% of {expected:.2}, got {mean:.2} ({:.3}% error)",
+            rel_err * 100.0
+        );
+    }
+
+    #[test]
+    fn test_beta_2_5_distribution_sampling() {
+        let engine = MonteCarloEngine::default();
+        let mut rng = StdRng::seed_from_u64(42);
+        let dist = Distribution::Beta {
+            alpha: 2.0,
+            beta: 5.0,
+        };
+        let count = 100_000_u32;
+        let samples: Vec<f64> = (0..count)
+            .map(|_| engine.sample_distribution(&dist, &mut rng))
+            .collect();
+        assert!(samples.iter().all(|&x| x > 0.0 && x < 1.0));
+        let mean: f64 = samples.iter().sum::<f64>() / f64::from(count);
+        let expected = 2.0 / 7.0;
+        let rel_err = (mean - expected).abs() / expected;
+        assert!(
+            rel_err < 0.01,
+            "expected mean within 1% of {expected:.6}, got {mean:.6} ({:.3}% error)",
+            rel_err * 100.0
+        );
+    }
+
+    // Shape parameters below 1 take the other branch of sample_gamma.
+    #[test]
+    fn test_beta_half_half_distribution_sampling() {
+        let engine = MonteCarloEngine::default();
+        let mut rng = StdRng::seed_from_u64(42);
+        let dist = Distribution::Beta {
+            alpha: 0.5,
+            beta: 0.5,
+        };
+        let count = 100_000_u32;
+        let samples: Vec<f64> = (0..count)
+            .map(|_| engine.sample_distribution(&dist, &mut rng))
+            .collect();
+        assert!(samples.iter().all(|&x| x > 0.0 && x < 1.0));
+        let mean: f64 = samples.iter().sum::<f64>() / f64::from(count);
+        let expected = 0.5;
+        let rel_err = (mean - expected).abs() / expected;
+        assert!(
+            rel_err < 0.01,
+            "expected mean within 1% of {expected:.6}, got {mean:.6} ({:.3}% error)",
+            rel_err * 100.0
+        );
+        // The mean is 0.5 even if the shape < 1 branch is wrong, because both
+        // gamma draws would be off in the same way, so also check the variance:
+        // alpha * beta / ((alpha + beta)^2 * (alpha + beta + 1)) = 0.125.
+        let variance: f64 =
+            samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / f64::from(count);
+        let expected_variance = 0.125;
+        let var_err = (variance - expected_variance).abs() / expected_variance;
+        assert!(
+            var_err < 0.02,
+            "expected variance within 2% of {expected_variance}, got {variance:.6}"
+        );
+    }
+
+    #[test]
+    fn test_lognormal_distribution_sampling() {
+        let engine = MonteCarloEngine::default();
+        let mut rng = StdRng::seed_from_u64(42);
+        let dist = Distribution::LogNormal {
+            mean: 0.0,
+            std_dev: 0.5,
+        };
+        let count = 100_000_u32;
+        let samples: Vec<f64> = (0..count)
+            .map(|_| engine.sample_distribution(&dist, &mut rng))
+            .collect();
+        assert!(samples.iter().all(|&x| x > 0.0 && x.is_finite()));
+        let mean: f64 = samples.iter().sum::<f64>() / f64::from(count);
+        let expected = 0.125_f64.exp();
+        let rel_err = (mean - expected).abs() / expected;
+        assert!(
+            rel_err < 0.01,
+            "expected mean within 1% of {expected:.6}, got {mean:.6} ({:.3}% error)",
+            rel_err * 100.0
+        );
+    }
+
     #[test]
     fn test_cost_benefit_analysis() {
         let engine = MonteCarloEngine::new(1000).with_seed(42);
