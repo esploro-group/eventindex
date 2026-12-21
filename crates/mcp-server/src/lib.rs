@@ -20,7 +20,7 @@ use api_gateway::{
     handlers::{PortfolioSummary, SurfaceListItem},
     PortfolioService,
 };
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use compliance_router::{
     Attestation, ComplianceChecker, ComplianceContext, HedgerInfo, OrderInfo, PolicyGraph,
     SurfaceInfo,
@@ -163,6 +163,9 @@ pub struct HedgeScenarioParams {
     /// RNG seed for reproducible results (default 42).
     #[serde(default)]
     pub seed: Option<u64>,
+    /// Optional UTC timestamp (RFC 3339) used for scenario timestamps; defaults to now when absent.
+    #[serde(default)]
+    pub as_of: Option<DateTime<Utc>>,
 }
 
 fn default_scenario_name() -> String {
@@ -515,15 +518,24 @@ impl EventIndexMcp {
         Parameters(p): Parameters<HedgeScenarioParams>,
     ) -> Result<CallToolResult, ErrorData> {
         let scenario = build_scenario(&p)?;
+        let as_of = scenario.created_at;
         let n = p
             .num_simulations
             .unwrap_or(10_000)
             .clamp(100, MAX_SIMULATIONS);
         let engine = MonteCarloEngine::new(n).with_seed(p.seed.unwrap_or(42));
-        let analysis = tokio::task::spawn_blocking(move || engine.simulate(&scenario))
+        let mut analysis = tokio::task::spawn_blocking(move || engine.simulate(&scenario))
             .await
             .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
-        Ok(CallToolResult::structured(to_value(&analysis)?))
+        analysis.calculated_at = as_of;
+        if p.as_of.is_some() {
+            analysis.monte_carlo_stats.execution_time_ms = 0;
+        }
+        let mut value = to_value(&analysis)?;
+        if let Some(obj) = value.as_object_mut() {
+            obj.insert("as_of".into(), json!(as_of));
+        }
+        Ok(CallToolResult::structured(value))
     }
 }
 
@@ -637,6 +649,129 @@ impl std::fmt::Display for SelfCheck {
     }
 }
 
+fn sha256(data: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut padded = data.to_vec();
+    padded.push(0x80);
+    while (padded.len() % 64) != 56 {
+        padded.push(0);
+    }
+    padded.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
+
+    for chunk in padded.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for (i, word) in chunk.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (acc, val) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *acc = acc.wrapping_add(val);
+        }
+    }
+    let mut out = [0u8; 32];
+    for (dst, val) in out.chunks_exact_mut(4).zip(h) {
+        dst.copy_from_slice(&val.to_be_bytes());
+    }
+    out
+}
+
+fn push_str(buf: &mut Vec<u8>, s: &str) {
+    buf.extend_from_slice(&(s.len() as u64).to_le_bytes());
+    buf.extend_from_slice(s.as_bytes());
+}
+
+fn canonical_scenario_bytes(p: &HedgeScenarioParams, seed: u64, as_of: DateTime<Utc>) -> Vec<u8> {
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&seed.to_le_bytes());
+    buf.extend_from_slice(&as_of.timestamp().to_le_bytes());
+    buf.extend_from_slice(&as_of.timestamp_subsec_nanos().to_le_bytes());
+    push_str(&mut buf, &p.name);
+    buf.extend_from_slice(&p.base_revenue.to_bits().to_le_bytes());
+    buf.extend_from_slice(&p.base_costs.to_bits().to_le_bytes());
+    push_str(&mut buf, &p.currency);
+    buf.extend_from_slice(&p.num_simulations.unwrap_or(10_000).to_le_bytes());
+    buf.extend_from_slice(&(p.risk_events.len() as u64).to_le_bytes());
+    for ev in &p.risk_events {
+        push_str(&mut buf, &ev.name);
+        buf.extend_from_slice(&ev.probability.to_bits().to_le_bytes());
+        buf.extend_from_slice(&ev.impact_min.to_bits().to_le_bytes());
+        buf.extend_from_slice(&ev.impact_mode.to_bits().to_le_bytes());
+        buf.extend_from_slice(&ev.impact_max.to_bits().to_le_bytes());
+        match ev.hedge_effectiveness {
+            Some(h) => {
+                buf.push(1);
+                buf.extend_from_slice(&h.to_bits().to_le_bytes());
+            }
+            None => buf.push(0),
+        }
+        buf.extend_from_slice(&ev.hedge_cost.to_bits().to_le_bytes());
+        match &ev.surface_id {
+            Some(s) => {
+                buf.push(1);
+                push_str(&mut buf, s);
+            }
+            None => buf.push(0),
+        }
+    }
+    buf
+}
+
+fn deterministic_uuid(scope: &[u8], payload: &[u8]) -> Uuid {
+    let mut input = Vec::with_capacity(scope.len() + 1 + payload.len());
+    input.extend_from_slice(scope);
+    input.push(0);
+    input.extend_from_slice(payload);
+    let digest = sha256(&input);
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Uuid::from_bytes(bytes)
+}
+
 /// Translate the flat tool input into the FP&A crate's scenario model.
 pub fn build_scenario(p: &HedgeScenarioParams) -> Result<ForecastingScenario, ErrorData> {
     if p.risk_events.is_empty() {
@@ -645,6 +780,9 @@ pub fn build_scenario(p: &HedgeScenarioParams) -> Result<ForecastingScenario, Er
             None,
         ));
     }
+    let seed = p.seed.unwrap_or(42);
+    let now = p.as_of.unwrap_or_else(Utc::now);
+    let canonical = canonical_scenario_bytes(p, seed, now);
     let mut risk_factors = Vec::new();
     let mut positions = Vec::new();
     for (i, ev) in p.risk_events.iter().enumerate() {
@@ -668,7 +806,7 @@ pub fn build_scenario(p: &HedgeScenarioParams) -> Result<ForecastingScenario, Er
                 ));
             }
         }
-        let id = Uuid::new_v4();
+        let id = deterministic_uuid(format!("risk:{i}").as_bytes(), &canonical);
         let hedged = ev.hedge_effectiveness.is_some();
         risk_factors.push(RiskFactor {
             id,
@@ -696,14 +834,13 @@ pub fn build_scenario(p: &HedgeScenarioParams) -> Result<ForecastingScenario, Er
             });
         }
     }
-    let now = Utc::now();
     let margin = if p.base_revenue != 0.0 {
         (p.base_revenue - p.base_costs) / p.base_revenue
     } else {
         0.0
     };
     Ok(ForecastingScenario {
-        scenario_id: Uuid::new_v4(),
+        scenario_id: deterministic_uuid(b"scenario", &canonical),
         name: p.name.clone(),
         description: "Created via eventindex-mcp simulate_hedge_scenario".into(),
         budget_assumptions: BudgetAssumptions {
@@ -749,5 +886,62 @@ impl ServerHandler for EventIndexMcp {
                  All tools are read-only; no orders are routed. Portfolio and market data \
                  come from the bundled demo dataset.",
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn sample_params(seed: Option<u64>, as_of: Option<DateTime<Utc>>) -> HedgeScenarioParams {
+        HedgeScenarioParams {
+            name: "Unit test".into(),
+            base_revenue: 100.0,
+            base_costs: 80.0,
+            currency: "USD".into(),
+            risk_events: vec![RiskEventInput {
+                name: "Risk A".into(),
+                probability: 0.25,
+                impact_min: 1.0,
+                impact_mode: 2.0,
+                impact_max: 5.0,
+                hedge_effectiveness: Some(0.5),
+                hedge_cost: 0.5,
+                surface_id: Some("SURF-1".into()),
+            }],
+            num_simulations: Some(500),
+            seed,
+            as_of,
+        }
+    }
+
+    #[test]
+    fn sha256_matches_nist_abc_vector() {
+        let digest = sha256(b"abc");
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            hex,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn build_scenario_ids_and_timestamps_are_deterministic() {
+        let ts = Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap();
+        let s1 = build_scenario(&sample_params(Some(42), Some(ts))).unwrap();
+        let s2 = build_scenario(&sample_params(Some(42), Some(ts))).unwrap();
+        assert_eq!(s1.scenario_id, s2.scenario_id);
+        assert_eq!(s1.risk_factors[0].id, s2.risk_factors[0].id);
+        assert_eq!(
+            s1.hedging_strategy.positions[0].hedged_risk_factor_id,
+            s1.risk_factors[0].id
+        );
+        assert_eq!(s1.created_at, ts);
+        assert_eq!(s1.updated_at, ts);
+
+        let s3 = build_scenario(&sample_params(Some(99), Some(ts))).unwrap();
+        assert_ne!(s1.scenario_id, s3.scenario_id);
+        assert_ne!(s1.risk_factors[0].id, s3.risk_factors[0].id);
     }
 }

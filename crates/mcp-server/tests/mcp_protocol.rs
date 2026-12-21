@@ -356,3 +356,49 @@ async fn hedge_simulation_is_reproducible_and_reduces_variance() {
     assert!(client.call_tool(p).await.is_err());
     client.cancel().await.unwrap();
 }
+
+#[tokio::test]
+async fn hedge_simulation_with_as_of_gives_byte_identical_json_and_tracks_seed() {
+    let client = connect(EventIndexMcp::default()).await;
+    let as_of = "2026-06-01T12:00:00Z";
+    let base_args = json!({
+        "name": "Deterministic test",
+        "base_revenue": 120000000.0,
+        "base_costs": 95000000.0,
+        "risk_events": [{
+            "name": "Delay",
+            "probability": 0.35,
+            "impact_min": 2000000.0,
+            "impact_mode": 5000000.0,
+            "impact_max": 9000000.0,
+            "hedge_effectiveness": 0.8,
+            "hedge_cost": 400000.0,
+            "surface_id": "FDA-APPROVAL-XYZ-2025"
+        }],
+        "num_simulations": 1000,
+        "seed": 7,
+        "as_of": as_of
+    });
+
+    let a = call(&client, "simulate_hedge_scenario", base_args.clone()).await;
+    let b = call(&client, "simulate_hedge_scenario", base_args.clone()).await;
+    let (sa, sb) = (structured(&a), structured(&b));
+    assert_eq!(
+        serde_json::to_string(&sa).unwrap(),
+        serde_json::to_string(&sb).unwrap(),
+        "identical seed, inputs, and as_of must produce byte-identical JSON"
+    );
+    assert_eq!(sa["as_of"], json!(as_of));
+    assert_eq!(sa["calculated_at"], json!(as_of));
+
+    let mut other_seed_args = base_args;
+    other_seed_args["seed"] = json!(8);
+    let c = call(&client, "simulate_hedge_scenario", other_seed_args).await;
+    let sc = structured(&c);
+    assert_ne!(sa["scenario_id"], sc["scenario_id"]);
+    assert_ne!(
+        sa["base_case"]["expected_value"],
+        sc["base_case"]["expected_value"]
+    );
+    client.cancel().await.unwrap();
+}
