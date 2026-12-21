@@ -7,7 +7,7 @@ Please **do not** open a public GitHub issue for security problems.
 Report vulnerabilities through either:
 
 - **Email:** **hello@esploro.group**
-- **GitHub private vulnerability reporting:** use **Security → Advisories → Report a vulnerability** in this repository (once enabled in repository settings).
+- **GitHub private vulnerability reporting:** use **Security → Advisories → Report a vulnerability** in this repository.
 
 Please include:
 
@@ -26,7 +26,7 @@ These timelines are best-effort targets (not guarantees), grouped by [CVSS v4](h
 | **Medium** (4.0–6.9) | 5 business days | 10 business days | 60 days | Next minor release (up to 90 days) |
 | **Low** (0.1–3.9) | 5 business days | 15 business days | Best effort | Next planned release |
 
-Confirmed fixes are published as **GitHub Security Advisories** (with a CVE requested where applicable). Please give us a reasonable window to ship a fix before publishing details.
+Security fixes land on `main` as normal commits, and the changelog records each one. With your permission, we credit you there by your GitHub handle. We agree the timing of any public details with you, following the coordinated disclosure targets above. Please give us a reasonable window to ship a fix before publishing details.
 
 ## Supported versions
 
