@@ -44,13 +44,30 @@ surface to hedge it with.
 
 ### CRR (calendar-risk reduction)
 
-The share of event-timing risk a hedger's positions remove, shown on the CRR
-dashboard (`GET /api/v1/portfolio/{hedger_id}/crr`) alongside hedged versus
-unhedged exposure and hedge cost.
+The share of a hedger's expected event loss that its positions remove, shown
+on the CRR dashboard (`GET /api/v1/portfolio/{hedger_id}/crr`) alongside
+hedged versus unhedged exposure and hedge cost. Each surface contract pays 1.0
+if its event resolves YES, and a position hedges only the exposures that name
+its surface as `recommended_surface` (the surface's YES outcome is taken to be
+the event that causes the loss). Then:
+
+- payout = net position × 1.0 (negative for a short position, which adds to
+  the loss instead of offsetting it)
+- reduction = min(payout, impact of the linked exposures) × probability
+- unhedged exposure = Σ impact × probability over all exposures
+- CRR = Σ reduction ÷ unhedged exposure × 100
+
+CRR is `null` when the hedger has no exposure. Win rate and average hold time
+are `null` until closed-trade history is stored, and the CRR trend is empty
+until CRR history is recorded.
 
 ### Hedge ratio
 
-For a position, the percentage of the related exposure that is hedged.
+For a position, payout if its event resolves YES (net position × 1.0 per
+contract) divided by the summed impact of the exposures that name its surface
+as `recommended_surface`. A fraction: 1.0 fully offsets the loss, above 1.0 is
+over-hedged, negative means a short position adds to the loss. `null` when no
+exposure names the surface.
 
 ### Routing controls
 

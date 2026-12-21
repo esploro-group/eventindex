@@ -541,7 +541,13 @@ components:
         current_price: { type: number }
         unrealized_pnl: { type: number }
         realized_pnl: { type: number }
-        hedge_ratio: { type: number }
+        hedge_ratio:
+          type: [number, "null"]
+          description: >-
+            Payout if the event resolves YES (net_position x 1.0 per contract,
+            negative when short) divided by the summed estimated_impact of the
+            exposures whose recommended_surface is this surface. A fraction.
+            Null when no exposure names this surface.
         status: { $ref: "#/components/schemas/PositionStatus" }
         expected_resolution: { type: [string, "null"], format: date-time }
 
@@ -567,32 +573,74 @@ components:
         event_type:
           type: string
           enum: [RegulatoryDecision, MacroRelease, InfrastructureEvent, SurfaceResolution, PositionExpiration]
-        is_hedged: { type: boolean }
-        estimated_impact: { type: number }
+        is_hedged:
+          type: boolean
+          description: Whether an exposure names this surface as its recommended_surface
+        estimated_impact:
+          type: number
+          description: What the position pays if the event resolves YES (net_position x 1.0; negative when short)
 
     CRRDashboard:
       type: object
       properties:
-        calendar_risk_reduction: { type: number }
-        budget_variance_protected: { type: number }
+        calendar_risk_reduction:
+          type: [number, "null"]
+          description: >-
+            reduction_amount / unhedged_exposure x 100. Null when the hedger
+            has no exposure to reduce.
+        budget_variance_protected:
+          type: number
+          description: >-
+            Loss offset if every hedged event happens: sum over linked surfaces
+            of min(net_position x 1.0, estimated_impact). Not probability-weighted.
         hedged_vs_unhedged:
           type: object
           properties:
-            unhedged_exposure: { type: number }
-            hedged_exposure: { type: number }
-            reduction_amount: { type: number }
-            reduction_pct: { type: number }
-            hedge_cost: { type: number }
-            net_benefit: { type: number }
+            unhedged_exposure:
+              type: number
+              description: Expected loss with no hedges, sum of estimated_impact x probability
+            hedged_exposure:
+              type: number
+              description: Expected loss with current hedges, unhedged_exposure - reduction_amount
+            reduction_amount:
+              type: number
+              description: >-
+                Expected loss removed: sum over linked surfaces of
+                min(net_position x 1.0, estimated_impact) x probability
+            reduction_pct: { type: [number, "null"] }
+            hedge_cost:
+              type: number
+              description: Cost basis of linked positions (net_position x average_price); negative when premium was received
+            net_benefit:
+              type: number
+              description: reduction_amount - hedge_cost
         surface_performance:
           type: array
-          items: { type: object, additionalProperties: true }
+          items: { $ref: "#/components/schemas/SurfaceMetrics" }
         risk_timeline:
           type: array
           items: { $ref: "#/components/schemas/TimelineEvent" }
         crr_trend:
           type: array
+          description: Recorded CRR history. Empty until CRR snapshots are stored.
           items: { type: object, additionalProperties: true }
+
+    SurfaceMetrics:
+      type: object
+      properties:
+        surface_id: { type: string }
+        surface_name: { type: string }
+        total_pnl: { type: number }
+        win_rate:
+          type: [number, "null"]
+          description: Null until closed-trade history is stored
+        trade_count: { type: integer }
+        avg_hold_time_hours:
+          type: [number, "null"]
+          description: Null until closed-trade history is stored
+        crr_contribution:
+          type: [number, "null"]
+          description: This surface's reduction_amount / unhedged_exposure x 100. Null when there is no exposure.
 
     RoutingControls:
       type: object
@@ -629,7 +677,9 @@ components:
         total_positions: { type: integer }
         total_notional: { type: number }
         total_pnl: { type: number }
-        crr: { type: number }
+        crr:
+          type: [number, "null"]
+          description: calendar_risk_reduction from the CRR dashboard; null when there is no exposure
         unhedged_count: { type: integer }
         unhedged_value:
           type: number

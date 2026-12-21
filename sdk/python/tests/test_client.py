@@ -24,7 +24,13 @@ def test_portfolio(client):
     assert summary.total_positions == 3
     assert summary.unhedged_count == 2
     assert summary.unhedged_value == pytest.approx(3_500_000.0)
+    # Only FED-RATE-MAR-2025 (short 5,000) hedges an exposure (EXP-002, p=0.6).
+    assert summary.crr == pytest.approx(-3_000.0 / 3_500_000.0 * 100.0)
     positions = client.get_positions(HEDGER)
+    ratios = {p.surface_id: p.hedge_ratio for p in positions}
+    assert ratios["FED-RATE-MAR-2025"] == pytest.approx(-5_000.0 / 2_500_000.0)
+    assert ratios["FDA-APPROVAL-XYZ-2025"] is None
+    assert ratios["CPI-PRINT-Q1-2025"] is None
     assert {p.surface_id for p in positions} == {
         "FDA-APPROVAL-XYZ-2025",
         "FED-RATE-MAR-2025",
@@ -33,6 +39,10 @@ def test_portfolio(client):
     exposures = client.get_exposures(HEDGER)
     assert sum(e.expected_impact for e in exposures) == pytest.approx(summary.unhedged_value)
     assert "crr_metrics" in client.get_portfolio(HEDGER)
+    crr = client.get_crr(HEDGER)
+    assert crr["hedged_vs_unhedged"]["hedged_exposure"] == pytest.approx(3_503_000.0)
+    assert crr["crr_trend"] == []
+    assert all(m["win_rate"] is None for m in crr["surface_performance"])
     assert client.get_routing_controls(HEDGER)["venue_routing_enabled"] is True
 
 

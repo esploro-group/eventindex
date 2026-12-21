@@ -341,7 +341,8 @@ pub struct PortfolioSummary {
     pub total_positions: usize,
     pub total_notional: f64,
     pub total_pnl: f64,
-    pub crr: f64,
+    /// Calendar-risk reduction (%); `None` when there is no exposure.
+    pub crr: Option<f64>,
     pub unhedged_count: usize,
     pub unhedged_value: f64,
 }

@@ -34,6 +34,8 @@ Next step:     <e.g. pre-check a hedge on <s> (eventindex-hedge-compliance skill
                or simulate it (eventindex-hedge-simulation skill)>
 ```
 
+If `crr` or a position's `hedge_ratio` is `null`, report it as "not available" (no exposure, or no exposure linked to that surface); never fill in a number. A negative value means the position adds to the loss it is linked to.
+
 Never present this as investment or trading advice, and never imply an order was placed: every eventindex tool is read-only.
 
 ## More

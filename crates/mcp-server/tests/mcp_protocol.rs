@@ -117,6 +117,12 @@ async fn surfaces_hedgers_and_portfolio() {
     assert_eq!(s["unhedged_count"], json!(2));
     // 5,000,000 * 0.4 + 2,500,000 * 0.6
     assert_eq!(s["unhedged_value"].as_f64().unwrap(), 3_500_000.0);
+    // Short 5,000 FED-RATE-MAR-2025 against EXP-002: -5,000 x 0.6 / 3,500,000 x 100
+    let crr = s["crr"].as_f64().unwrap();
+    assert!(
+        (crr - (-3_000.0 / 3_500_000.0 * 100.0)).abs() < 1e-9,
+        "{crr}"
+    );
 
     let exposures = call(
         &client,
@@ -138,7 +144,13 @@ async fn surfaces_hedgers_and_portfolio() {
         json!({"hedger_id": "HEDGE-PHARMA-001"}),
     )
     .await;
-    assert!(structured(&portfolio)["crr_metrics"].is_object());
+    let view = structured(&portfolio);
+    assert!(view["crr_metrics"].is_object());
+    assert_eq!(view["crr_metrics"]["crr_trend"], json!([]));
+    for p in view["surfaces"].as_array().unwrap() {
+        let linked = p["surface_id"] == "FED-RATE-MAR-2025";
+        assert_eq!(p["hedge_ratio"].is_null(), !linked, "{p}");
+    }
 
     client.cancel().await.unwrap();
 }

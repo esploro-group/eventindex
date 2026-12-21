@@ -229,7 +229,7 @@ list_hedgers {}
 -> {"hedgers": ["HEDGE-PHARMA-001"]}
 
 get_portfolio_summary {"hedger_id": "HEDGE-PHARMA-001"}
--> {"crr": 0.2929, "total_notional": 10280, "total_pnl": 1120, "total_positions": 3,
+-> {"crr": -0.0857, "total_notional": 10280, "total_pnl": 1120, "total_positions": 3,
     "unhedged_count": 2, "unhedged_value": 3500000}
 
 get_unhedged_exposures {"hedger_id": "HEDGE-PHARMA-001"}

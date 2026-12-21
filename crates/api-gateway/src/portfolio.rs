@@ -14,6 +14,43 @@ use uuid::Uuid;
 
 use crate::types::*;
 
+/// What one surface contract pays if its event resolves YES, in the same
+/// currency unit as [`UnhedgedExposure::estimated_impact`]. Prices are quoted
+/// per unit of payout, so a price of 0.63 is an implied probability of 63%.
+pub const PAYOUT_PER_CONTRACT: f64 = 1.0;
+
+/// Exposures that name one surface as their hedge (`recommended_surface`).
+///
+/// The surface's YES outcome is taken to be the event that causes the loss,
+/// so a long position on it pays out when the loss happens.
+#[derive(Debug, Clone, Copy, Default)]
+struct LinkedExposure {
+    /// Sum of `estimated_impact`: the loss if the event happens.
+    impact: f64,
+    /// Sum of `estimated_impact * probability`.
+    expected_impact: f64,
+}
+
+/// Group a hedger's exposures by the surface that hedges them.
+fn linked_exposures(unhedged: &[UnhedgedExposure]) -> HashMap<String, LinkedExposure> {
+    let mut links: HashMap<String, LinkedExposure> = HashMap::new();
+    for e in unhedged {
+        if let Some(surface_id) = &e.recommended_surface {
+            let link = links.entry(surface_id.clone()).or_default();
+            link.impact += e.estimated_impact;
+            link.expected_impact += e.estimated_impact * e.probability;
+        }
+    }
+    links
+}
+
+/// What a position pays if its event resolves YES: contracts x payout per
+/// contract, positive for a long position and negative for a short one (a
+/// short position adds to the loss instead of offsetting it).
+fn position_payout(net_position: i64) -> f64 {
+    net_position as f64 * PAYOUT_PER_CONTRACT
+}
+
 /// Portfolio service manages all hedger portfolios
 pub struct PortfolioService {
     /// In-memory portfolio cache
@@ -349,6 +386,7 @@ impl PortfolioService {
         let surfaces = self.surfaces.read().unwrap();
 
         let portfolio = portfolios.get(hedger_id)?;
+        let links = linked_exposures(&portfolio.unhedged_exposures);
 
         // Build surface positions
         let surface_positions: Vec<SurfacePosition> = portfolio
@@ -377,7 +415,12 @@ impl PortfolioService {
                     current_price,
                     unrealized_pnl,
                     realized_pnl: pos.realized_pnl,
-                    hedge_ratio: 0.75, // Simplified - would calculate from exposure
+                    // Payout against the impact of the exposures this surface
+                    // hedges; null when no exposure names this surface.
+                    hedge_ratio: links
+                        .get(&pos.surface_id)
+                        .filter(|link| link.impact > 0.0)
+                        .map(|link| position_payout(pos.net_quantity) / link.impact),
                     status: surface_info
                         .map(|s| s.status)
                         .unwrap_or(PositionStatus::Active),
@@ -386,9 +429,18 @@ impl PortfolioService {
             })
             .collect();
 
+        let trade_counts: HashMap<String, usize> = portfolio
+            .positions
+            .values()
+            .map(|pos| (pos.surface_id.clone(), pos.trades.len()))
+            .collect();
+
         // Calculate CRR metrics
-        let crr_metrics =
-            self.calculate_crr_metrics(&surface_positions, &portfolio.unhedged_exposures);
+        let crr_metrics = Self::calculate_crr_metrics(
+            &surface_positions,
+            &portfolio.unhedged_exposures,
+            &trade_counts,
+        );
 
         Some(PortfolioView {
             hedger_id: hedger_id.to_string(),
@@ -401,50 +453,76 @@ impl PortfolioService {
         })
     }
 
-    /// Calculate CRR metrics from positions and exposures
+    /// Calculate CRR metrics from positions and exposures.
+    ///
+    /// A position protects only the exposures that name its surface in
+    /// `recommended_surface`. For each such surface the loss offset if the
+    /// event happens is `min(contracts x payout per contract, impact)`; the
+    /// expected reduction weights that by the exposures' probability. CRR is
+    /// the expected reduction as a percentage of the probability-weighted
+    /// exposure, and is `None` when the hedger has no exposure to reduce.
     fn calculate_crr_metrics(
-        &self,
         positions: &[SurfacePosition],
         unhedged: &[UnhedgedExposure],
+        trade_counts: &HashMap<String, usize>,
     ) -> CRRDashboard {
-        // Calculate total hedged value
-        let total_hedged: f64 = positions.iter().map(|p| p.notional_value).sum();
+        let links = linked_exposures(unhedged);
 
-        // Calculate total unhedged exposure
-        let total_unhedged: f64 = unhedged
+        // Expected loss with no hedges: sum of impact x probability.
+        let total_expected: f64 = unhedged
             .iter()
             .map(|e| e.estimated_impact * e.probability)
             .sum();
 
-        let total_exposure = total_hedged + total_unhedged;
-        let crr = if total_exposure > 0.0 {
-            (total_hedged / total_exposure) * 100.0
-        } else {
-            0.0
-        };
+        let mut loss_offset = 0.0;
+        let mut reduction_amount = 0.0;
+        let mut hedge_cost = 0.0;
+        let mut reduction_by_surface: HashMap<&str, f64> = HashMap::new();
+        for p in positions {
+            let Some(link) = links.get(&p.surface_id).filter(|l| l.impact > 0.0) else {
+                continue;
+            };
+            // Payout beyond the loss does not reduce it further.
+            let covered = position_payout(p.net_position).min(link.impact);
+            let reduction = covered * link.expected_impact / link.impact;
+            loss_offset += covered;
+            reduction_amount += reduction;
+            // Cost basis of the open position: positive when premium was
+            // paid (long), negative when it was received (short).
+            hedge_cost += p.net_position as f64 * p.average_price;
+            reduction_by_surface.insert(p.surface_id.as_str(), reduction);
+        }
 
-        // Hedge comparison
-        let hedge_cost = total_hedged * 0.02; // Assume 2% cost
+        let crr = (total_expected > 0.0).then(|| reduction_amount / total_expected * 100.0);
+
         let hedged_vs_unhedged = HedgeComparison {
-            unhedged_exposure: total_exposure,
-            hedged_exposure: total_unhedged,
-            reduction_amount: total_hedged,
+            unhedged_exposure: total_expected,
+            hedged_exposure: total_expected - reduction_amount,
+            reduction_amount,
             reduction_pct: crr,
             hedge_cost,
-            net_benefit: total_hedged - hedge_cost,
+            net_benefit: reduction_amount - hedge_cost,
         };
 
-        // Surface performance
+        // Surface performance. Win rate and hold time need closed-trade
+        // history, which the service does not keep yet (#16).
         let surface_performance: Vec<SurfaceMetrics> = positions
             .iter()
             .map(|p| SurfaceMetrics {
                 surface_id: p.surface_id.clone(),
                 surface_name: p.surface_name.clone(),
                 total_pnl: p.unrealized_pnl + p.realized_pnl,
-                win_rate: 0.65,                  // Simplified
-                trade_count: 10,                 // Simplified
-                avg_hold_time_hours: 24.0 * 7.0, // Simplified
-                crr_contribution: (p.notional_value / total_hedged.max(1.0)) * crr,
+                win_rate: None,
+                trade_count: trade_counts.get(&p.surface_id).copied().unwrap_or(0) as u32,
+                avg_hold_time_hours: None,
+                crr_contribution: (total_expected > 0.0).then(|| {
+                    reduction_by_surface
+                        .get(p.surface_id.as_str())
+                        .copied()
+                        .unwrap_or(0.0)
+                        / total_expected
+                        * 100.0
+                }),
             })
             .collect();
 
@@ -458,30 +536,22 @@ impl PortfolioService {
                     name: format!("{} Resolution", p.surface_name),
                     expected_date: date,
                     event_type: TimelineEventType::SurfaceResolution,
-                    is_hedged: true,
-                    estimated_impact: p.notional_value,
+                    is_hedged: links
+                        .get(&p.surface_id)
+                        .is_some_and(|link| link.impact > 0.0),
+                    estimated_impact: position_payout(p.net_position),
                 })
-            })
-            .collect();
-
-        // CRR trend (sample data)
-        let crr_trend: Vec<CRRDataPoint> = (0..30)
-            .rev()
-            .map(|days_ago| CRRDataPoint {
-                date: Utc::now() - chrono::Duration::days(days_ago),
-                crr_value: crr - (days_ago as f64 * 0.5).min(20.0),
-                hedged_exposure: total_hedged * (1.0 - days_ago as f64 * 0.01),
-                total_exposure,
             })
             .collect();
 
         CRRDashboard {
             calendar_risk_reduction: crr,
-            budget_variance_protected: total_hedged,
+            budget_variance_protected: loss_offset,
             hedged_vs_unhedged,
             surface_performance,
             risk_timeline,
-            crr_trend,
+            // No CRR history is recorded yet; never generate one.
+            crr_trend: Vec::new(),
         }
     }
 
@@ -552,15 +622,185 @@ mod tests {
         assert_eq!(view.surfaces[0].average_price, 0.50);
     }
 
+    fn approx(actual: f64, expected: f64) {
+        assert!(
+            (actual - expected).abs() < 1e-9,
+            "expected {expected}, got {actual}"
+        );
+    }
+
+    fn exposure(
+        id: &str,
+        impact: f64,
+        probability: f64,
+        surface: Option<&str>,
+    ) -> UnhedgedExposure {
+        UnhedgedExposure {
+            exposure_id: id.to_string(),
+            description: format!("{id} test exposure"),
+            category: SurfaceCategory::Regulatory,
+            estimated_impact: impact,
+            probability,
+            risk_date: None,
+            recommended_surface: surface.map(str::to_string),
+            priority: ExposurePriority::High,
+        }
+    }
+
+    fn position<'a>(view: &'a PortfolioView, surface_id: &str) -> &'a SurfacePosition {
+        view.surfaces
+            .iter()
+            .find(|p| p.surface_id == surface_id)
+            .unwrap()
+    }
+
+    /// Hand-checked figures for the demo hedger (#31).
+    ///
+    /// Exposures: EXP-001 5,000,000 @ p=0.4 with no linked surface, and
+    /// EXP-002 2,500,000 @ p=0.6 linked to FED-RATE-MAR-2025. The only linked
+    /// position is FED-RATE-MAR-2025, short 5,000 at an average 0.50, which
+    /// pays -5,000 if the event resolves YES: it adds to EXP-002's loss.
     #[test]
     fn test_crr_calculation() {
         let service = PortfolioService::with_sample_data();
-
         let view = service.get_portfolio_view("HEDGE-PHARMA-001").unwrap();
+        let crr = &view.crr_metrics;
 
-        // Should have CRR metrics
-        assert!(view.crr_metrics.calendar_risk_reduction > 0.0);
-        assert!(view.crr_metrics.budget_variance_protected > 0.0);
+        // hedge_ratio = -5,000 / 2,500,000; unlinked positions have none.
+        approx(
+            position(&view, "FED-RATE-MAR-2025").hedge_ratio.unwrap(),
+            -0.002,
+        );
+        assert_eq!(position(&view, "FDA-APPROVAL-XYZ-2025").hedge_ratio, None);
+        assert_eq!(position(&view, "CPI-PRINT-Q1-2025").hedge_ratio, None);
+
+        let h = &crr.hedged_vs_unhedged;
+        // 5,000,000 x 0.4 + 2,500,000 x 0.6
+        approx(h.unhedged_exposure, 3_500_000.0);
+        // -5,000 x 0.6
+        approx(h.reduction_amount, -3_000.0);
+        // 3,500,000 - (-3,000)
+        approx(h.hedged_exposure, 3_503_000.0);
+        // -3,000 / 3,500,000 x 100
+        approx(h.reduction_pct.unwrap(), -3_000.0 / 3_500_000.0 * 100.0);
+        approx(
+            crr.calendar_risk_reduction.unwrap(),
+            -0.085_714_285_714_285_71,
+        );
+        // -5,000 contracts x 0.50 average price: premium received.
+        approx(h.hedge_cost, -2_500.0);
+        // -3,000 - (-2,500)
+        approx(h.net_benefit, -500.0);
+        approx(crr.budget_variance_protected, -5_000.0);
+
+        for m in &crr.surface_performance {
+            assert_eq!(m.trade_count, 1, "{}", m.surface_id);
+            assert_eq!(m.win_rate, None);
+            assert_eq!(m.avg_hold_time_hours, None);
+        }
+        let fed = crr
+            .surface_performance
+            .iter()
+            .find(|m| m.surface_id == "FED-RATE-MAR-2025")
+            .unwrap();
+        approx(
+            fed.crr_contribution.unwrap(),
+            crr.calendar_risk_reduction.unwrap(),
+        );
+
+        assert!(crr.crr_trend.is_empty());
+        for event in &crr.risk_timeline {
+            assert_eq!(event.is_hedged, event.surface_id == "FED-RATE-MAR-2025");
+        }
+    }
+
+    /// The dashboard follows the inputs: more contracts on the linked
+    /// surface raise hedge_ratio and CRR, and payout beyond the loss is not
+    /// counted as further reduction.
+    #[test]
+    fn test_crr_tracks_positions_and_exposures() {
+        let service = PortfolioService::new();
+        service.create_portfolio("T", "Test");
+        service.add_unhedged_exposure("T", exposure("E1", 1_000_000.0, 0.5, Some("S1")));
+
+        service.record_trade("T", "S1", OrderSide::Buy, 100_000, 0.40);
+        let view = service.get_portfolio_view("T").unwrap();
+        let h = &view.crr_metrics.hedged_vs_unhedged;
+        approx(position(&view, "S1").hedge_ratio.unwrap(), 0.1);
+        approx(h.unhedged_exposure, 500_000.0);
+        approx(h.reduction_amount, 50_000.0);
+        approx(h.hedged_exposure, 450_000.0);
+        approx(view.crr_metrics.calendar_risk_reduction.unwrap(), 10.0);
+        approx(h.hedge_cost, 40_000.0);
+        approx(h.net_benefit, 10_000.0);
+        approx(view.crr_metrics.budget_variance_protected, 100_000.0);
+
+        service.record_trade("T", "S1", OrderSide::Buy, 100_000, 0.60);
+        let view = service.get_portfolio_view("T").unwrap();
+        let h = &view.crr_metrics.hedged_vs_unhedged;
+        approx(position(&view, "S1").hedge_ratio.unwrap(), 0.2);
+        approx(view.crr_metrics.calendar_risk_reduction.unwrap(), 20.0);
+        approx(h.hedged_exposure, 400_000.0);
+        // 200,000 contracts at an average 0.50
+        approx(h.hedge_cost, 100_000.0);
+        assert_eq!(view.crr_metrics.surface_performance[0].trade_count, 2);
+
+        // Over-hedged: 2,200,000 contracts against a 1,000,000 loss.
+        service.record_trade("T", "S1", OrderSide::Buy, 2_000_000, 0.50);
+        let view = service.get_portfolio_view("T").unwrap();
+        approx(position(&view, "S1").hedge_ratio.unwrap(), 2.2);
+        approx(view.crr_metrics.calendar_risk_reduction.unwrap(), 100.0);
+        approx(view.crr_metrics.hedged_vs_unhedged.hedged_exposure, 0.0);
+        approx(view.crr_metrics.budget_variance_protected, 1_000_000.0);
+
+        // A second, unlinked exposure dilutes CRR but not the hedge ratio.
+        service.add_unhedged_exposure("T", exposure("E2", 500_000.0, 1.0, None));
+        let view = service.get_portfolio_view("T").unwrap();
+        approx(position(&view, "S1").hedge_ratio.unwrap(), 2.2);
+        approx(view.crr_metrics.calendar_risk_reduction.unwrap(), 50.0);
+        approx(
+            view.crr_metrics.hedged_vs_unhedged.unhedged_exposure,
+            1_000_000.0,
+        );
+        approx(
+            view.crr_metrics.hedged_vs_unhedged.hedged_exposure,
+            500_000.0,
+        );
+    }
+
+    /// Without exposures there is nothing to compute CRR against: the fields
+    /// are null, not a constant, and there is no generated trend.
+    #[test]
+    fn test_missing_inputs_are_reported_as_unavailable() {
+        let service = PortfolioService::new();
+        service.create_portfolio("T", "Test");
+        service.record_trade("T", "S1", OrderSide::Buy, 1_000, 0.50);
+
+        let view = service.get_portfolio_view("T").unwrap();
+        let crr = &view.crr_metrics;
+        assert_eq!(view.surfaces[0].hedge_ratio, None);
+        assert_eq!(crr.calendar_risk_reduction, None);
+        assert_eq!(crr.hedged_vs_unhedged.reduction_pct, None);
+        approx(crr.hedged_vs_unhedged.unhedged_exposure, 0.0);
+        approx(crr.hedged_vs_unhedged.reduction_amount, 0.0);
+        approx(crr.hedged_vs_unhedged.hedge_cost, 0.0);
+        assert_eq!(crr.surface_performance[0].crr_contribution, None);
+        assert_eq!(crr.surface_performance[0].win_rate, None);
+        assert_eq!(crr.surface_performance[0].avg_hold_time_hours, None);
+        assert!(crr.crr_trend.is_empty());
+
+        let json = serde_json::to_value(&view).unwrap();
+        assert!(json["surfaces"][0]["hedge_ratio"].is_null());
+        assert!(json["crr_metrics"]["calendar_risk_reduction"].is_null());
+        assert!(json["crr_metrics"]["hedged_vs_unhedged"]["reduction_pct"].is_null());
+        assert!(json["crr_metrics"]["surface_performance"][0]["win_rate"].is_null());
+
+        // An exposure linked to a surface the hedger holds nothing on gives
+        // a real 0% CRR, not null.
+        service.add_unhedged_exposure("T", exposure("E1", 100_000.0, 0.5, Some("S2")));
+        let view = service.get_portfolio_view("T").unwrap();
+        approx(view.crr_metrics.calendar_risk_reduction.unwrap(), 0.0);
+        assert_eq!(view.surfaces[0].hedge_ratio, None);
     }
 
     #[test]

@@ -84,7 +84,7 @@ class PortfolioSummary:
     total_positions: int
     total_notional: float
     total_pnl: float
-    crr: float
+    crr: float | None  # None when the hedger has no exposure to reduce
     unhedged_count: int
     unhedged_value: float
 
@@ -104,7 +104,7 @@ class SurfacePosition:
     current_price: float
     unrealized_pnl: float
     realized_pnl: float
-    hedge_ratio: float
+    hedge_ratio: float | None  # None when no exposure names this surface
     status: PositionStatus
     expected_resolution: datetime | None
 

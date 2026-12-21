@@ -88,6 +88,32 @@ GET /api/v1/portfolio/HEDGE-PHARMA-001/summary
 `unhedged_value` is the sum of `estimated_impact × probability` over the
 hedger's unhedged exposures (in the demo: 5,000,000 × 0.4 + 2,500,000 × 0.6).
 Fields shown as `"..."` are numbers derived from the demo positions and prices.
+`crr` is the CRR dashboard's `calendar_risk_reduction` and is `null` when the
+hedger has no exposure.
+
+### CRR dashboard
+
+`GET /api/v1/portfolio/{hedger_id}/crr` computes every figure from the
+hedger's positions and exposures; see "CRR" and "Hedge ratio" in the
+[glossary](../glossary.md) for the formulas. A field that has no data source
+is `null`, not a placeholder:
+
+| Field | Meaning |
+|---|---|
+| `calendar_risk_reduction` | `reduction_amount ÷ unhedged_exposure × 100`; `null` with no exposure |
+| `budget_variance_protected` | Loss offset if every hedged event happens (not probability-weighted) |
+| `hedged_vs_unhedged.unhedged_exposure` | Expected loss with no hedges: Σ impact × probability |
+| `hedged_vs_unhedged.hedged_exposure` | Expected loss with current hedges: `unhedged_exposure − reduction_amount` |
+| `hedged_vs_unhedged.reduction_amount` | Expected loss removed by positions on linked surfaces |
+| `hedged_vs_unhedged.hedge_cost` | Cost basis of the linked positions (contracts × average price); negative when premium was received |
+| `hedged_vs_unhedged.net_benefit` | `reduction_amount − hedge_cost` |
+| `surface_performance[].trade_count` | Trades recorded on the surface |
+| `surface_performance[].win_rate`, `avg_hold_time_hours` | `null` until closed-trade history is stored |
+| `crr_trend` | Empty until CRR history is recorded |
+
+In the demo only `FED-RATE-MAR-2025` is linked to an exposure (EXP-002), and
+the hedger is short 5,000 contracts on it, so the position adds 5,000 to that
+loss: `reduction_amount` is −5,000 × 0.6 = −3,000 and CRR is about −0.086%.
 
 ### Unhedged exposure fields
 

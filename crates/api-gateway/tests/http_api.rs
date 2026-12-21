@@ -38,6 +38,25 @@ async fn health_and_portfolio_endpoints() {
     assert_eq!(s, 200);
     assert_eq!(summary["success"], true);
     assert_eq!(summary["data"]["total_positions"], 3);
+    // Only FED-RATE-MAR-2025 (short 5,000) is linked to an exposure:
+    // -5,000 x 0.6 / 3,500,000 x 100 (#31).
+    let crr = summary["data"]["crr"].as_f64().unwrap();
+    assert!(
+        (crr - (-3_000.0 / 3_500_000.0 * 100.0)).abs() < 1e-9,
+        "{crr}"
+    );
+
+    let (s, dash) = get(&base, "/api/v1/portfolio/HEDGE-PHARMA-001/crr").await;
+    assert_eq!(s, 200);
+    let dash = &dash["data"];
+    assert_eq!(dash["hedged_vs_unhedged"]["unhedged_exposure"], 3_500_000.0);
+    assert_eq!(dash["hedged_vs_unhedged"]["hedged_exposure"], 3_503_000.0);
+    assert_eq!(dash["hedged_vs_unhedged"]["reduction_amount"], -3_000.0);
+    assert_eq!(dash["crr_trend"], serde_json::json!([]));
+    for m in dash["surface_performance"].as_array().unwrap() {
+        assert!(m["win_rate"].is_null());
+        assert!(m["avg_hold_time_hours"].is_null());
+    }
 
     let (s, surfaces) = get(&base, "/api/v1/surfaces").await;
     assert_eq!(s, 200);

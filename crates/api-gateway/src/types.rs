@@ -92,8 +92,11 @@ pub struct SurfacePosition {
     pub unrealized_pnl: f64,
     /// Realized P&L
     pub realized_pnl: f64,
-    /// Hedged exposure percentage
-    pub hedge_ratio: f64,
+    /// What the position pays if its event resolves YES (contracts x payout
+    /// per contract, negative when short) divided by the impact of the
+    /// exposures that name this surface as their hedge. A fraction, not a
+    /// percentage; `None` when no exposure is linked to this surface.
+    pub hedge_ratio: Option<f64>,
     /// Position status
     pub status: PositionStatus,
     /// Expected resolution date
@@ -170,9 +173,13 @@ pub enum ExposurePriority {
 /// Calendar-Risk Reduction dashboard metrics
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CRRDashboard {
-    /// Overall calendar risk reduction percentage
-    pub calendar_risk_reduction: f64,
-    /// Budget variance protected (dollars)
+    /// Calendar-risk reduction: expected loss removed by linked positions as
+    /// a percentage of the probability-weighted exposure. `None` when there
+    /// is no exposure to reduce.
+    pub calendar_risk_reduction: Option<f64>,
+    /// Loss offset if every hedged event happens: sum over linked surfaces of
+    /// `min(contracts x payout per contract, impact)` (dollars, not
+    /// probability-weighted; negative when short positions add to the loss).
     pub budget_variance_protected: f64,
     /// Comparison of hedged vs unhedged scenarios
     pub hedged_vs_unhedged: HedgeComparison,
@@ -180,24 +187,26 @@ pub struct CRRDashboard {
     pub surface_performance: Vec<SurfaceMetrics>,
     /// Risk timeline (upcoming events)
     pub risk_timeline: Vec<TimelineEvent>,
-    /// Historical CRR trend
+    /// Recorded CRR history. Empty until CRR snapshots are stored.
     pub crr_trend: Vec<CRRDataPoint>,
 }
 
 /// Comparison between hedged and unhedged scenarios
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HedgeComparison {
-    /// Total exposure if unhedged
+    /// Expected loss with no hedges: sum of `estimated_impact x probability`
     pub unhedged_exposure: f64,
-    /// Total exposure with current hedges
+    /// Expected loss with current hedges: `unhedged_exposure - reduction_amount`
     pub hedged_exposure: f64,
-    /// Net reduction amount
+    /// Expected loss removed by positions on linked surfaces
     pub reduction_amount: f64,
-    /// Reduction percentage
-    pub reduction_pct: f64,
-    /// Cost of hedging
+    /// `reduction_amount / unhedged_exposure x 100`; `None` when there is no
+    /// exposure
+    pub reduction_pct: Option<f64>,
+    /// Cost basis of the linked positions (contracts x average price);
+    /// negative when premium was received on a short position
     pub hedge_cost: f64,
-    /// Net benefit (reduction - cost)
+    /// Net benefit (`reduction_amount - hedge_cost`)
     pub net_benefit: f64,
 }
 
@@ -210,14 +219,18 @@ pub struct SurfaceMetrics {
     pub surface_name: String,
     /// Total P&L
     pub total_pnl: f64,
-    /// Win rate (percentage of profitable trades)
-    pub win_rate: f64,
-    /// Number of trades
+    /// Share of profitable closed trades. `None` until closed-trade history
+    /// is stored.
+    pub win_rate: Option<f64>,
+    /// Number of trades recorded on this surface
     pub trade_count: u32,
-    /// Average hold time (hours)
-    pub avg_hold_time_hours: f64,
-    /// Contribution to CRR
-    pub crr_contribution: f64,
+    /// Average hold time (hours). `None` until closed-trade history is
+    /// stored.
+    pub avg_hold_time_hours: Option<f64>,
+    /// This surface's expected loss reduction as a percentage of the
+    /// probability-weighted exposure (its share of CRR, in CRR points).
+    /// `None` when there is no exposure.
+    pub crr_contribution: Option<f64>,
 }
 
 /// Event on the risk timeline
@@ -233,9 +246,10 @@ pub struct TimelineEvent {
     pub expected_date: DateTime<Utc>,
     /// Event type
     pub event_type: TimelineEventType,
-    /// Hedged status
+    /// Whether an exposure names this surface as its hedge
     pub is_hedged: bool,
-    /// Estimated impact
+    /// What the position pays if the event resolves YES (contracts x payout
+    /// per contract; negative when short)
     pub estimated_impact: f64,
 }
 
@@ -471,12 +485,12 @@ mod tests {
             unhedged_exposure: 1_000_000.0,
             hedged_exposure: 300_000.0,
             reduction_amount: 700_000.0,
-            reduction_pct: 70.0,
+            reduction_pct: Some(70.0),
             hedge_cost: 50_000.0,
             net_benefit: 650_000.0,
         };
 
-        assert_eq!(comparison.reduction_pct, 70.0);
+        assert_eq!(comparison.reduction_pct, Some(70.0));
         assert_eq!(comparison.net_benefit, 650_000.0);
     }
 
