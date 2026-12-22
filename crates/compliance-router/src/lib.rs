@@ -18,6 +18,7 @@ pub use policy::*;
 /// - MNPI attestation workflow
 /// - Position limit enforcement
 /// - EQC surface approval validation
+/// - Time rules: trading hours, blackout periods and pre-event freezes
 pub struct ComplianceRouter {
     name: String,
     running: bool,
@@ -176,6 +177,7 @@ mod tests {
                 taxonomy: "regulatory".to_string(),
                 surface_type: "MacroPrint".to_string(),
                 is_eqc_approved: true,
+                event_times: vec![],
             },
             order: OrderInfo {
                 id: "order-1".to_string(),
@@ -183,6 +185,7 @@ mod tests {
                 quantity: 100,
                 price: Some(5000),
                 notional_value: 50000.0,
+                order_time: chrono::Utc::now(),
             },
             existing_positions: HashMap::new(),
             attestations: vec![],

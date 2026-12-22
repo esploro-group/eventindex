@@ -92,7 +92,8 @@ positions to Sled.
 `ComplianceChecker::check` evaluates a `ComplianceContext` (hedger, surface,
 order, attestations) against a `PolicyGraph`: blocked taxonomies,
 jurisdiction and retail rules, hedger tier, EQC approval of the surface,
-position limits and MNPI attestation. It returns a `ComplianceResult` with a
+time rules (trading hours, blackout periods and pre-event freezes, checked at
+the order's `order_time`), position limits and MNPI attestation. It returns a `ComplianceResult` with a
 decision, violations, warnings and required attestations.
 
 ### Oracle resolution and disputes (`oracle`)

@@ -259,6 +259,23 @@ impl PolicyGraph {
         self.updated_at = Utc::now();
     }
 
+    /// Enabled time-rule nodes, in evaluation order: by `priority` (lower
+    /// first), then by node id, so the first violation reported does not
+    /// depend on hash-map order.
+    pub fn time_rules(&self) -> Vec<(&PolicyNode, &TimeRule)> {
+        let mut rules: Vec<(&PolicyNode, &TimeRule)> = self
+            .nodes
+            .values()
+            .filter(|node| node.enabled)
+            .filter_map(|node| match &node.node_type {
+                PolicyNodeType::TimeRule(rule) => Some((node, rule)),
+                _ => None,
+            })
+            .collect();
+        rules.sort_by(|(a, _), (b, _)| a.priority.cmp(&b.priority).then_with(|| a.id.cmp(&b.id)));
+        rules
+    }
+
     /// SHA-256 hex digest over a canonical JSON form of the policy rules.
     ///
     /// Excludes volatile metadata (`updated_at`) and sorts all maps/sets so
@@ -478,21 +495,75 @@ pub struct TimeRule {
     pub rule_type: TimeRuleType,
 }
 
+/// The kinds of time rule `ComplianceChecker::check` evaluates at the
+/// order's `order_time`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum TimeRuleType {
+    /// Orders are allowed only when the local hour in `timezone` is in
+    /// `[start_hour, end_hour)`. `start_hour` is 0..=23 and `end_hour` is
+    /// 0..=24 (24 means midnight at the end of the day). A window with
+    /// `start_hour > end_hour` wraps past midnight (e.g. 22..6). `timezone` is
+    /// an IANA name such as `America/New_York` or `UTC`.
     TradingHours {
         start_hour: u8,
         end_hour: u8,
         timezone: String,
     },
+    /// No orders in `[start, end)`.
     BlackoutPeriod {
         start: DateTime<Utc>,
         end: DateTime<Utc>,
         reason: String,
     },
-    PreEventFreeze {
-        hours_before: u32,
-    },
+    /// No orders in the `hours_before` hours up to a scheduled event that the
+    /// order's surface resolves on or that affects the same asset:
+    /// `[event - hours_before, event)`.
+    PreEventFreeze { hours_before: u32 },
+}
+
+impl TimeRuleType {
+    /// Check that the rule is well formed. The checker rejects every order
+    /// while a malformed rule is enabled (it fails closed).
+    pub fn validate(&self) -> Result<(), String> {
+        match self {
+            TimeRuleType::TradingHours {
+                start_hour,
+                end_hour,
+                timezone,
+            } => {
+                if *start_hour > 23 {
+                    return Err(format!("start_hour {start_hour} is not in 0..=23"));
+                }
+                if *end_hour > 24 {
+                    return Err(format!("end_hour {end_hour} is not in 0..=24"));
+                }
+                if start_hour == end_hour {
+                    return Err(format!(
+                        "start_hour and end_hour are both {start_hour}, so the window is empty"
+                    ));
+                }
+                parse_timezone(timezone).map(|_| ())
+            }
+            TimeRuleType::BlackoutPeriod { start, end, .. } => {
+                if end <= start {
+                    return Err(format!(
+                        "blackout end {} is not after its start {}",
+                        end.to_rfc3339(),
+                        start.to_rfc3339()
+                    ));
+                }
+                Ok(())
+            }
+            TimeRuleType::PreEventFreeze { .. } => Ok(()),
+        }
+    }
+}
+
+/// Parse an IANA time zone name such as `Europe/London` or `UTC`.
+pub fn parse_timezone(name: &str) -> Result<chrono_tz::Tz, String> {
+    name.trim()
+        .parse::<chrono_tz::Tz>()
+        .map_err(|_| format!("timezone '{name}' is not an IANA time zone name"))
 }
 
 /// Jurisdiction-specific policy

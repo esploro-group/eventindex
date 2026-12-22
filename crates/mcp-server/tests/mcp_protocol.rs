@@ -2,7 +2,7 @@
 //! an in-memory duplex pipe (the same framing as stdio).
 
 use api_gateway::{EventCalendar, PortfolioService};
-use compliance_router::PolicyGraph;
+use compliance_router::{PolicyGraph, PolicyNode, PolicyNodeType, TimeRule, TimeRuleType};
 use eventindex_mcp::{policy_with_extra_blocks, EventIndexMcp};
 use rmcp::{
     model::{CallToolRequestParams, CallToolResult, ClientConfig},
@@ -614,4 +614,147 @@ async fn event_set_hash_is_the_events_files_sha256() {
         client.cancel().await.unwrap();
     }
     assert_ne!(hashes[0], hashes[1]);
+}
+
+fn time_rule_policy() -> PolicyGraph {
+    let created_at = chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let mut policy = PolicyGraph::new();
+    for (id, rule_type) in [
+        (
+            "cpi-blackout",
+            TimeRuleType::BlackoutPeriod {
+                start: "2027-01-13T13:00:00Z".parse().unwrap(),
+                end: "2027-01-13T14:00:00Z".parse().unwrap(),
+                reason: "CPI release".into(),
+            },
+        ),
+        (
+            "freeze-24h",
+            TimeRuleType::PreEventFreeze { hours_before: 24 },
+        ),
+        (
+            "ny-hours",
+            TimeRuleType::TradingHours {
+                start_hour: 9,
+                end_hour: 17,
+                timezone: "America/New_York".into(),
+            },
+        ),
+    ] {
+        policy.add_node(PolicyNode {
+            id: id.into(),
+            name: id.into(),
+            description: String::new(),
+            node_type: PolicyNodeType::TimeRule(TimeRule { rule_type }),
+            enabled: true,
+            priority: 10,
+            created_at,
+        });
+    }
+    policy
+}
+
+#[tokio::test]
+async fn check_order_compliance_evaluates_time_rules_at_order_time() {
+    let server = EventIndexMcp::with_portfolio(
+        time_rule_policy(),
+        PortfolioService::with_events(window_calendar()),
+    );
+    let client = connect(server).await;
+    let check = |overrides: Value| {
+        let client = &client;
+        async move {
+            let r = call(
+                client,
+                "check_order_compliance",
+                order(json!({"surface_id": "OTHER", "notional_usd": 1000.0}))
+                    .as_object()
+                    .unwrap()
+                    .iter()
+                    .chain(overrides.as_object().unwrap())
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect::<serde_json::Map<_, _>>()
+                    .into(),
+            )
+            .await;
+            structured(&r).clone()
+        }
+    };
+    let violation = |v: &Value| {
+        (
+            v["violations"][0]["violation_type"]
+                .as_str()
+                .unwrap()
+                .to_string(),
+            v["violations"][0]["policy_node_id"]
+                .as_str()
+                .unwrap()
+                .to_string(),
+        )
+    };
+
+    // 15:00Z is 10:00 in New York and clear of every rule.
+    let ok = check(json!({"order_time": "2027-01-13T15:00:00Z"})).await;
+    assert_eq!(ok["approved"], json!(true), "{ok}");
+    assert_eq!(ok["order_time"], json!("2027-01-13T15:00:00Z"));
+
+    let blackout = check(json!({"order_time": "2027-01-13T13:30:00Z"})).await;
+    assert_eq!(blackout["approved"], json!(false));
+    assert_eq!(
+        violation(&blackout),
+        ("BlackoutPeriod".into(), "cpi-blackout".into())
+    );
+
+    // 03:00Z is 22:00 the day before in New York.
+    let closed = check(json!({"order_time": "2027-01-13T03:00:00Z"})).await;
+    assert_eq!(
+        violation(&closed),
+        ("TradingHoursViolation".into(), "ny-hours".into())
+    );
+
+    // OTHER is scheduled at 2027-01-20T21:00:00Z: the freeze starts 24h before.
+    let frozen = check(json!({"order_time": "2027-01-19T21:00:00Z"})).await;
+    assert_eq!(
+        violation(&frozen),
+        ("BlackoutPeriod".into(), "freeze-24h".into())
+    );
+    assert_eq!(
+        frozen["violations"][0]["details"]["event_time"],
+        json!("2027-01-20T21:00:00Z")
+    );
+    let before_freeze = check(json!({"order_time": "2027-01-19T20:59:59Z"})).await;
+    assert_eq!(before_freeze["approved"], json!(true), "{before_freeze}");
+
+    // An event on an asset the order names is also covered: INSIDE affects USD.
+    let by_asset = check(json!({
+        "order_time": "2027-01-14T15:00:00Z",
+        "assets": ["usd"],
+    }))
+    .await;
+    assert_eq!(
+        violation(&by_asset),
+        ("BlackoutPeriod".into(), "freeze-24h".into())
+    );
+    assert_eq!(
+        by_asset["violations"][0]["details"]["event_time"],
+        json!("2027-01-15T13:30:00Z")
+    );
+    let other_asset = check(json!({
+        "order_time": "2027-01-14T15:00:00Z",
+        "assets": ["JPY"],
+    }))
+    .await;
+    assert_eq!(other_asset["approved"], json!(true), "{other_asset}");
+
+    let mut params = CallToolRequestParams::new("check_order_compliance");
+    params = params.with_arguments(
+        order(json!({"order_time": "2027-01-13 15:00"}))
+            .as_object()
+            .unwrap()
+            .clone(),
+    );
+    assert!(client.call_tool(params).await.is_err());
+    client.cancel().await.unwrap();
 }

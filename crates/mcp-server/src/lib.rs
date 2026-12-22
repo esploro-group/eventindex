@@ -7,7 +7,7 @@
 //! - the scheduled events that affect an asset in a time window (`--events`),
 //! - hedger portfolios, CRR (calendar-risk reduction) metrics and unhedged exposures,
 //! - the compliance router's pre-trade checks (taxonomy, jurisdiction, retail,
-//!   tier, EQC approval, position limits, MNPI attestation),
+//!   tier, EQC approval, time rules, position limits, MNPI attestation),
 //! - the FP&A Monte Carlo engine for hedged vs unhedged budget scenarios.
 //!
 //! Every tool is read-only or a pure computation. Nothing here routes an
@@ -131,6 +131,12 @@ pub struct ComplianceCheckParams {
     /// Set true if the hedger holds a current (unexpired) MNPI attestation.
     #[serde(default)]
     pub has_mnpi_attestation: bool,
+    /// When the order would be placed: UTC RFC 3339, e.g. "2027-01-13T12:00:00Z". Trading-hours, blackout and pre-event freeze rules are checked at this time. Omit for the current time.
+    #[serde(default)]
+    pub order_time: Option<String>,
+    /// Assets the order is exposed to, as named in the events file, e.g. ["USD"]. Pre-event freeze rules also cover every scheduled event that affects one of these assets, as well as the surface's own event.
+    #[serde(default)]
+    pub assets: Vec<String>,
 }
 
 fn default_tier() -> String {
@@ -296,6 +302,35 @@ impl EventIndexMcp {
             checker: Arc::new(checker),
             tool_router: Self::tool_router(),
         }
+    }
+
+    /// Scheduled times that pre-event freeze rules are checked against: the
+    /// surface's own scheduled time and every event in the `--events` file
+    /// that affects one of `assets`.
+    fn event_times(&self, surface_id: &str, assets: &[String]) -> Vec<DateTime<Utc>> {
+        let mut times: Vec<DateTime<Utc>> = self
+            .portfolio
+            .list_surfaces()
+            .into_iter()
+            .filter(|s| s.surface_id == surface_id)
+            .filter_map(|s| s.expected_resolution)
+            .collect();
+        if let Some(calendar) = self.portfolio.event_calendar() {
+            times.extend(
+                calendar
+                    .events()
+                    .iter()
+                    .filter(|e| {
+                        e.affected_assets
+                            .iter()
+                            .any(|a| assets.iter().any(|x| a.eq_ignore_ascii_case(x.trim())))
+                    })
+                    .map(|e| e.scheduled_at),
+            );
+        }
+        times.sort();
+        times.dedup();
+        times
     }
 
     fn event_set_hash(&self) -> Result<String, ErrorData> {
@@ -559,7 +594,7 @@ impl EventIndexMcp {
     }
 
     #[tool(
-        description = "Run the compliance router's pre-trade check on a proposed order without placing it. Evaluates taxonomy blocks, jurisdiction and retail rules, hedger tier, EQC approval, position/notional limits and MNPI attestation, and returns the decision, violations, warnings and required attestations.",
+        description = "Run the compliance router's pre-trade check on a proposed order without placing it. Evaluates taxonomy blocks, jurisdiction and retail rules, hedger tier, EQC approval, the policy's time rules (trading hours, blackout periods, pre-event freezes) at order_time, position/notional limits and MNPI attestation, and returns the decision, violations, warnings and required attestations.",
         annotations(
             title = "Pre-trade compliance check",
             read_only_hint = true,
@@ -585,6 +620,12 @@ impl EventIndexMcp {
                 None,
             ));
         }
+        let order_time = match &p.order_time {
+            Some(value) => parse_utc("order_time", value)
+                .map_err(|message| ErrorData::invalid_params(message, None))?,
+            None => Utc::now(),
+        };
+        let event_times = self.event_times(&p.surface_id, &p.assets);
         let jurisdiction = p.jurisdiction.trim().to_ascii_uppercase();
         let mut existing_positions = HashMap::new();
         existing_positions.insert(p.surface_id.clone(), p.existing_position);
@@ -613,6 +654,7 @@ impl EventIndexMcp {
                 taxonomy: p.taxonomy.clone(),
                 surface_type: "interval".into(),
                 is_eqc_approved: p.eqc_approved,
+                event_times,
             },
             order: OrderInfo {
                 id: format!("precheck-{}", Uuid::new_v4()),
@@ -620,12 +662,14 @@ impl EventIndexMcp {
                 quantity: p.quantity,
                 price: None,
                 notional_value: p.notional_usd,
+                order_time,
             },
             existing_positions,
             attestations,
         };
         let result = self.checker.check(&ctx);
         let mut out = to_value(&result)?;
+        out["order_time"] = json!(order_time);
         out["policy_hash"] = json!(self.policy.canonical_hash());
         out["event_set_hash"] = json!(self.event_set_hash()?);
         let rule_found = self.policy.get_jurisdiction(&jurisdiction).is_some();
@@ -732,6 +776,8 @@ impl EventIndexMcp {
             notional_usd: 630_000.0,
             existing_position: 0,
             has_mnpi_attestation: false,
+            order_time: None,
+            assets: Vec::new(),
         };
         let (rejected, detail) = match self.check_order_compliance(Parameters(order)).await {
             Ok(result) => {

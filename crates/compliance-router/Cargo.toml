@@ -28,3 +28,4 @@ tracing.workspace = true
 
 # Date/time
 chrono.workspace = true
+chrono-tz.workspace = true

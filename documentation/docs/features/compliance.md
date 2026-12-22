@@ -80,14 +80,37 @@ check:
 | 4 | Hedger is retail and the jurisdiction blocks retail | Rejected (`RetailBlock`) |
 | 5 | Hedger is `Tier3` (read-only) | Rejected (`InsufficientTier`) |
 | 6 | Surface is not EQC-approved | Rejected (`SurfaceNotApproved`) |
-| 7 | The order leaves the absolute position above the per-surface limit without reducing it, or order notional exceeds the notional limit | Rejected (`PositionLimitExceeded`) |
-| 8 | MNPI attestation required and no valid `MNPI_ATTESTATION` supplied | `RequiresAttestation`, with an `AttestationRequirement` |
+| 7 | An enabled time rule blocks the order at its `order_time`: outside trading hours, inside a blackout period, inside a pre-event freeze, or the rule is malformed | Rejected (`TradingHoursViolation` or `BlackoutPeriod`) |
+| 8 | The order leaves the absolute position above the per-surface limit without reducing it, or order notional exceeds the notional limit | Rejected (`PositionLimitExceeded`) |
+| 9 | MNPI attestation required and no valid `MNPI_ATTESTATION` supplied | `RequiresAttestation`, with an `AttestationRequirement` |
 
 The check fails closed. A hedger whose status is not `Approved` is blocked,
 and so is a hedger whose jurisdiction code has no rule in the policy (a typo,
 `XX`, or a country nobody has added yet), retail or institutional.
 `ComplianceRouter::is_jurisdiction_allowed` likewise returns `false` for a
 code with no rule.
+
+## Time rules
+
+A `PolicyNode` whose `node_type` is `PolicyNodeType::TimeRule` is checked at
+`OrderInfo::order_time`, which the caller supplies. The checker does not read
+the system clock for these rules, so the same context always gets the same
+answer. Enabled rules are checked in `priority` order (lower first, then by
+node id) and the first one that blocks the order is reported, with the node id
+in `policy_node_id`. Disabled nodes are skipped.
+
+| Rule | Blocks the order when | `ViolationType` |
+|------|------------------------|-----------------|
+| `TradingHours { start_hour, end_hour, timezone }` | The local hour in `timezone` (an IANA name such as `America/New_York`, or `UTC`) is outside `[start_hour, end_hour)`. `end_hour` may be 24. A window with `start_hour > end_hour`, such as 22 to 6, wraps past midnight. Daylight saving time follows the time zone. | `TradingHoursViolation` |
+| `BlackoutPeriod { start, end, reason }` | `order_time` is in `[start, end)`. The violation carries `reason`. | `BlackoutPeriod` |
+| `PreEventFreeze { hours_before }` | Some time in `SurfaceInfo::event_times` (the surface's own event and any other event that affects the same asset) is within `hours_before` after `order_time`, that is `order_time` is in `[event - hours_before, event)`. The freeze ends when the event happens. The violation's details have `rule: PreEventFreeze` and `event_time`. | `BlackoutPeriod` |
+
+A malformed rule blocks every order, with a `Critical` violation that names
+the problem, until it is fixed: an unknown time zone, `start_hour` above 23,
+`end_hour` above 24, `start_hour` equal to `end_hour`, or a blackout whose
+`end` is not after its `start`. If a pre-event freeze is enabled but
+`event_times` is empty, the freeze cannot be checked; an approved result then
+carries a `PRE_EVENT_FREEZE_UNCHECKED` warning.
 
 An approved result can still carry warnings: `POSITION_LIMIT_WARNING` above
 80% of the jurisdiction's per-surface limit, and one `REQUIRED_DISCLOSURE` per disclosure
@@ -115,6 +138,7 @@ let result = checker.check(&ComplianceContext {
         taxonomy: "regulatory".into(),
         surface_type: "fda".into(),
         is_eqc_approved: true,
+        event_times: vec!["2025-06-30T20:00:00Z".parse().unwrap()],
     },
     order: OrderInfo {
         id: "ord-1".into(),
@@ -122,6 +146,7 @@ let result = checker.check(&ComplianceContext {
         quantity: 1_000,
         price: Some(45),
         notional_value: 450.0,
+        order_time: "2025-06-02T14:00:00Z".parse().unwrap(),
     },
     existing_positions: HashMap::new(),
     attestations: vec![],
@@ -136,9 +161,10 @@ wraps a checker as an orchestrator module and exposes `check_compliance`,
 
 ## Not implemented
 
-`PolicyGraph` also has types for policy nodes and edges, static rules,
-rate limits, trading-hours and blackout rules (`RateLimitRule`, `TimeRule`,
-...), but `ComplianceChecker::check` does not evaluate them. There is no
+`PolicyGraph` also has types for policy edges, static rules and rate limits
+(`StaticRule`, `RateLimitRule`, `PositionLimitRule`, ...), but
+`ComplianceChecker::check` does not evaluate them. Time rules are evaluated
+(see above). There is no
 concentration, daily-volume or margin check, no limit-override or trading-halt
 API, and no WASM policy runtime.
 

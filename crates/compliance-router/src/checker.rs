@@ -1,5 +1,5 @@
 use crate::policy::*;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, SecondsFormat, Timelike, Utc};
 use eventindex_shared::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -160,6 +160,10 @@ pub struct SurfaceInfo {
     pub taxonomy: String,
     pub surface_type: String,
     pub is_eqc_approved: bool,
+    /// Scheduled times of the event this surface resolves on and of any other
+    /// event that affects the same asset. `PreEventFreeze` rules are checked
+    /// against these; leave it empty if no time is known.
+    pub event_times: Vec<DateTime<Utc>>,
 }
 
 /// Order information for compliance checks
@@ -170,6 +174,10 @@ pub struct OrderInfo {
     pub quantity: u64,
     pub price: Option<u64>,
     pub notional_value: f64,
+    /// When the order is placed. Time rules (trading hours, blackout periods,
+    /// pre-event freezes) are evaluated at this instant; the checker does not
+    /// read the system clock for them, so a check can be reproduced.
+    pub order_time: DateTime<Utc>,
 }
 
 /// Attestation record
@@ -286,7 +294,16 @@ impl ComplianceChecker {
             return result;
         }
 
-        // 7. Check position limits
+        // 7. Check time rules (trading hours, blackout periods, pre-event freezes)
+        if let Some(violation) = self.check_time_rules(context) {
+            let reason = violation.description.clone();
+            result.violations.push(violation);
+            result.approved = false;
+            result.decision = ComplianceDecision::Rejected { reason };
+            return result;
+        }
+
+        // 8. Check position limits
         if let Some(violation) = self.check_position_limits(context) {
             result.violations.push(violation);
             result.approved = false;
@@ -296,7 +313,7 @@ impl ComplianceChecker {
             return result;
         }
 
-        // 8. Check MNPI attestation
+        // 9. Check MNPI attestation
         if let Some(requirement) = self.check_mnpi_attestation(context) {
             // Check if valid attestation exists
             let has_valid_attestation = context.attestations.iter().any(|a| {
@@ -313,7 +330,7 @@ impl ComplianceChecker {
             }
         }
 
-        // 9. Add any warnings
+        // 10. Add any warnings
         self.add_warnings(&mut result, context);
 
         info!(
@@ -497,6 +514,15 @@ impl ComplianceChecker {
         None
     }
 
+    /// Evaluate the policy's enabled time rules at `context.order.order_time`
+    /// and return the first violation, in [`PolicyGraph::time_rules`] order.
+    fn check_time_rules(&self, context: &ComplianceContext) -> Option<ComplianceViolation> {
+        self.policy
+            .time_rules()
+            .into_iter()
+            .find_map(|(node, rule)| evaluate_time_rule(node, rule, context))
+    }
+
     fn adjusted_limits(&self, context: &ComplianceContext) -> (u64, f64) {
         let limits = &self.policy.position_limits;
         let multiplier = self
@@ -604,6 +630,27 @@ impl ComplianceChecker {
             });
         }
 
+        // A pre-event freeze cannot be checked without an event time
+        if context.surface.event_times.is_empty() {
+            for (node, rule) in self.policy.time_rules() {
+                if let TimeRuleType::PreEventFreeze { hours_before } = rule.rule_type {
+                    result.warnings.push(ComplianceWarning {
+                        warning_type: "PRE_EVENT_FREEZE_UNCHECKED".to_string(),
+                        message: format!(
+                            "Pre-event freeze rule '{}' ({hours_before}h) was not checked: no scheduled event time is known for surface '{}'",
+                            node.id, context.surface.id
+                        ),
+                        details: {
+                            let mut d = HashMap::new();
+                            d.insert("policy_node_id".to_string(), node.id.clone());
+                            d.insert("surface_id".to_string(), context.surface.id.clone());
+                            d
+                        },
+                    });
+                }
+            }
+        }
+
         // Add jurisdiction-specific disclosures
         if let Some(jurisdiction) = self.policy.get_jurisdiction(&context.hedger.jurisdiction) {
             for disclosure in &jurisdiction.required_disclosures {
@@ -640,9 +687,482 @@ impl ComplianceChecker {
     }
 }
 
+fn rfc3339(t: DateTime<Utc>) -> String {
+    t.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+/// Evaluate one time rule at the order's `order_time`. A malformed rule
+/// (see [`TimeRuleType::validate`]) blocks the order: the check fails closed.
+fn evaluate_time_rule(
+    node: &PolicyNode,
+    rule: &TimeRule,
+    context: &ComplianceContext,
+) -> Option<ComplianceViolation> {
+    let order_time = context.order.order_time;
+    let violation = |violation_type, severity, description: String, extra: &[(&str, String)]| {
+        let mut details = HashMap::new();
+        details.insert("order_time".to_string(), rfc3339(order_time));
+        for (key, value) in extra {
+            details.insert(key.to_string(), value.clone());
+        }
+        Some(ComplianceViolation {
+            violation_type,
+            severity,
+            description,
+            policy_node_id: Some(node.id.clone()),
+            details,
+        })
+    };
+
+    if let Err(problem) = rule.rule_type.validate() {
+        let violation_type = match rule.rule_type {
+            TimeRuleType::TradingHours { .. } => ViolationType::TradingHoursViolation,
+            TimeRuleType::BlackoutPeriod { .. } | TimeRuleType::PreEventFreeze { .. } => {
+                ViolationType::BlackoutPeriod
+            }
+        };
+        warn!(policy_node_id = %node.id, problem = %problem, "Malformed time rule");
+        return violation(
+            violation_type,
+            ViolationSeverity::Critical,
+            format!(
+                "Time rule '{}' is malformed ({problem}); orders are blocked until it is fixed",
+                node.id
+            ),
+            &[("malformed", problem)],
+        );
+    }
+
+    match &rule.rule_type {
+        TimeRuleType::TradingHours {
+            start_hour,
+            end_hour,
+            timezone,
+        } => {
+            // `validate` has already parsed the time zone.
+            let tz = parse_timezone(timezone).ok()?;
+            let local = order_time.with_timezone(&tz);
+            let hour = local.hour();
+            let (start, end) = (u32::from(*start_hour), u32::from(*end_hour));
+            let open = if start < end {
+                start <= hour && hour < end
+            } else {
+                // Overnight window, e.g. 22..6
+                hour >= start || hour < end
+            };
+            if open {
+                return None;
+            }
+            violation(
+                ViolationType::TradingHoursViolation,
+                ViolationSeverity::Error,
+                format!(
+                    "Order time {} ({}) is outside trading hours {start:02}:00-{end:02}:00 {timezone}",
+                    rfc3339(order_time),
+                    local.format("%H:%M %Z"),
+                ),
+                &[
+                    ("start_hour", start.to_string()),
+                    ("end_hour", end.to_string()),
+                    ("timezone", timezone.clone()),
+                ],
+            )
+        }
+        TimeRuleType::BlackoutPeriod { start, end, reason } => {
+            if !(*start <= order_time && order_time < *end) {
+                return None;
+            }
+            violation(
+                ViolationType::BlackoutPeriod,
+                ViolationSeverity::Error,
+                format!(
+                    "Order time {} is in the blackout period {} to {}: {reason}",
+                    rfc3339(order_time),
+                    rfc3339(*start),
+                    rfc3339(*end),
+                ),
+                &[
+                    ("blackout_start", rfc3339(*start)),
+                    ("blackout_end", rfc3339(*end)),
+                    ("reason", reason.clone()),
+                ],
+            )
+        }
+        TimeRuleType::PreEventFreeze { hours_before } => {
+            let window = Duration::hours(i64::from(*hours_before));
+            // The freeze covers [event - hours_before, event). A start before
+            // the earliest representable time covers everything up to the event.
+            let event = context
+                .surface
+                .event_times
+                .iter()
+                .copied()
+                .filter(|event| {
+                    order_time < *event
+                        && event
+                            .checked_sub_signed(window)
+                            .is_none_or(|freeze_start| freeze_start <= order_time)
+                })
+                .min()?;
+            violation(
+                ViolationType::BlackoutPeriod,
+                ViolationSeverity::Error,
+                format!(
+                    "Order time {} is within {hours_before}h before the event scheduled at {} on surface '{}'; new orders are frozen",
+                    rfc3339(order_time),
+                    rfc3339(event),
+                    context.surface.id,
+                ),
+                &[
+                    ("rule", "PreEventFreeze".to_string()),
+                    ("hours_before", hours_before.to_string()),
+                    ("event_time", rfc3339(event)),
+                ],
+            )
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn at(time: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(time)
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+
+    fn checker_with_rules(rules: Vec<(&str, u32, TimeRuleType)>) -> ComplianceChecker {
+        let mut policy = PolicyGraph::new();
+        for (id, priority, rule_type) in rules {
+            policy.add_node(PolicyNode {
+                id: id.to_string(),
+                name: id.to_string(),
+                description: String::new(),
+                node_type: PolicyNodeType::TimeRule(TimeRule { rule_type }),
+                enabled: true,
+                priority,
+                created_at: at("2026-01-01T00:00:00Z"),
+            });
+        }
+        ComplianceChecker::new(policy)
+    }
+
+    fn check_at(checker: &ComplianceChecker, time: &str) -> ComplianceResult {
+        let mut context = create_test_context();
+        context.order.order_time = at(time);
+        checker.check(&context)
+    }
+
+    fn assert_rejected(result: &ComplianceResult, expected: ViolationType, node: &str) {
+        assert!(!result.approved, "expected rejection, got {result:?}");
+        assert_eq!(result.violations.len(), 1);
+        let violation = &result.violations[0];
+        assert_eq!(violation.violation_type, expected);
+        assert_eq!(violation.policy_node_id.as_deref(), Some(node));
+        match &result.decision {
+            ComplianceDecision::Rejected { reason } => assert_eq!(reason, &violation.description),
+            other => panic!("expected Rejected, got {other:?}"),
+        }
+    }
+
+    fn blackout() -> TimeRuleType {
+        TimeRuleType::BlackoutPeriod {
+            start: at("2027-01-13T13:00:00Z"),
+            end: at("2027-01-13T14:00:00Z"),
+            reason: "CPI release".to_string(),
+        }
+    }
+
+    #[test]
+    fn blackout_rejects_inside_half_open_window() {
+        let checker = checker_with_rules(vec![("blackout", 10, blackout())]);
+        for (time, blocked) in [
+            ("2027-01-13T12:59:59Z", false),
+            ("2027-01-13T13:00:00Z", true), // start is included
+            ("2027-01-13T13:30:00Z", true),
+            ("2027-01-13T13:59:59Z", true),
+            ("2027-01-13T14:00:00Z", false), // end is excluded
+            ("2027-01-14T13:30:00Z", false),
+        ] {
+            let result = check_at(&checker, time);
+            if blocked {
+                assert_rejected(&result, ViolationType::BlackoutPeriod, "blackout");
+                let violation = &result.violations[0];
+                assert!(violation.description.contains("CPI release"));
+                assert_eq!(violation.details["reason"], "CPI release");
+                assert_eq!(violation.details["order_time"], time);
+            } else {
+                assert!(result.approved, "{time} should be approved: {result:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn pre_event_freeze_rejects_within_hours_before_event() {
+        let checker = checker_with_rules(vec![(
+            "freeze",
+            10,
+            TimeRuleType::PreEventFreeze { hours_before: 24 },
+        )]);
+        for (time, blocked) in [
+            ("2027-01-12T13:29:59Z", false),
+            ("2027-01-12T13:30:00Z", true), // exactly hours_before before the event
+            ("2027-01-13T09:00:00Z", true),
+            ("2027-01-13T13:29:59Z", true),
+            ("2027-01-13T13:30:00Z", false), // the event itself: the freeze has ended
+            ("2027-01-14T09:00:00Z", false),
+        ] {
+            let mut context = create_test_context();
+            context.order.order_time = at(time);
+            context.surface.event_times = vec![at("2027-01-13T13:30:00Z")];
+            let result = checker.check(&context);
+            if blocked {
+                assert_rejected(&result, ViolationType::BlackoutPeriod, "freeze");
+                let details = &result.violations[0].details;
+                assert_eq!(details["rule"], "PreEventFreeze");
+                assert_eq!(details["event_time"], "2027-01-13T13:30:00Z");
+                assert_eq!(details["hours_before"], "24");
+            } else {
+                assert!(result.approved, "{time} should be approved: {result:?}");
+                assert!(!result
+                    .warnings
+                    .iter()
+                    .any(|w| w.warning_type == "PRE_EVENT_FREEZE_UNCHECKED"));
+            }
+        }
+    }
+
+    #[test]
+    fn pre_event_freeze_checks_every_event_affecting_the_asset() {
+        let checker = checker_with_rules(vec![(
+            "freeze",
+            10,
+            TimeRuleType::PreEventFreeze { hours_before: 2 },
+        )]);
+        let mut context = create_test_context();
+        context.order.order_time = at("2027-01-27T18:00:00Z");
+        // The surface's own event is weeks away, but another event on the
+        // same asset is one hour off.
+        context.surface.event_times = vec![at("2027-03-15T21:00:00Z"), at("2027-01-27T19:00:00Z")];
+        let result = checker.check(&context);
+        assert_rejected(&result, ViolationType::BlackoutPeriod, "freeze");
+        assert_eq!(
+            result.violations[0].details["event_time"],
+            "2027-01-27T19:00:00Z"
+        );
+    }
+
+    #[test]
+    fn pre_event_freeze_without_event_time_warns() {
+        let checker = checker_with_rules(vec![(
+            "freeze",
+            10,
+            TimeRuleType::PreEventFreeze { hours_before: 24 },
+        )]);
+        let result = check_at(&checker, "2027-01-13T12:00:00Z");
+        assert!(result.approved);
+        let warning = result
+            .warnings
+            .iter()
+            .find(|w| w.warning_type == "PRE_EVENT_FREEZE_UNCHECKED")
+            .expect("unchecked freeze warning");
+        assert_eq!(warning.details["policy_node_id"], "freeze");
+    }
+
+    #[test]
+    fn pre_event_freeze_of_zero_hours_freezes_nothing() {
+        let checker = checker_with_rules(vec![(
+            "freeze",
+            10,
+            TimeRuleType::PreEventFreeze { hours_before: 0 },
+        )]);
+        let mut context = create_test_context();
+        context.surface.event_times = vec![at("2027-01-13T13:30:00Z")];
+        for time in ["2027-01-13T13:29:59Z", "2027-01-13T13:30:00Z"] {
+            context.order.order_time = at(time);
+            assert!(checker.check(&context).approved, "{time}");
+        }
+    }
+
+    #[test]
+    fn trading_hours_in_utc() {
+        let checker = checker_with_rules(vec![(
+            "hours",
+            10,
+            TimeRuleType::TradingHours {
+                start_hour: 9,
+                end_hour: 17,
+                timezone: "UTC".to_string(),
+            },
+        )]);
+        for (time, open) in [
+            ("2027-01-13T08:59:59Z", false),
+            ("2027-01-13T09:00:00Z", true), // opening hour included
+            ("2027-01-13T12:00:00Z", true),
+            ("2027-01-13T16:59:59Z", true),
+            ("2027-01-13T17:00:00Z", false), // closing hour excluded
+            ("2027-01-13T23:00:00Z", false),
+        ] {
+            let result = check_at(&checker, time);
+            if open {
+                assert!(result.approved, "{time} should be open: {result:?}");
+            } else {
+                assert_rejected(&result, ViolationType::TradingHoursViolation, "hours");
+                assert_eq!(result.violations[0].details["timezone"], "UTC");
+            }
+        }
+    }
+
+    #[test]
+    fn trading_hours_use_the_rule_time_zone_including_dst() {
+        let checker = checker_with_rules(vec![(
+            "nyse",
+            10,
+            TimeRuleType::TradingHours {
+                start_hour: 9,
+                end_hour: 16,
+                timezone: "America/New_York".to_string(),
+            },
+        )]);
+        for (time, open) in [
+            // Winter, UTC-5: 09:00 local is 14:00Z
+            ("2027-01-13T13:59:59Z", false),
+            ("2027-01-13T14:00:00Z", true),
+            ("2027-01-13T20:59:59Z", true),
+            ("2027-01-13T21:00:00Z", false),
+            // Summer, UTC-4: 09:00 local is 13:00Z
+            ("2027-07-14T13:00:00Z", true),
+            ("2027-07-14T20:00:00Z", false),
+        ] {
+            let result = check_at(&checker, time);
+            assert_eq!(result.approved, open, "{time}: {result:?}");
+            if !open {
+                assert_eq!(
+                    result.violations[0].violation_type,
+                    ViolationType::TradingHoursViolation
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn trading_hours_window_can_wrap_past_midnight() {
+        let checker = checker_with_rules(vec![(
+            "overnight",
+            10,
+            TimeRuleType::TradingHours {
+                start_hour: 22,
+                end_hour: 6,
+                timezone: "UTC".to_string(),
+            },
+        )]);
+        for (time, open) in [
+            ("2027-01-13T21:59:59Z", false),
+            ("2027-01-13T22:00:00Z", true),
+            ("2027-01-14T00:30:00Z", true),
+            ("2027-01-14T05:59:59Z", true),
+            ("2027-01-14T06:00:00Z", false),
+            ("2027-01-14T12:00:00Z", false),
+        ] {
+            assert_eq!(check_at(&checker, time).approved, open, "{time}");
+        }
+
+        let all_day = checker_with_rules(vec![(
+            "all-day",
+            10,
+            TimeRuleType::TradingHours {
+                start_hour: 0,
+                end_hour: 24,
+                timezone: "UTC".to_string(),
+            },
+        )]);
+        for time in ["2027-01-13T00:00:00Z", "2027-01-13T23:59:59Z"] {
+            assert!(check_at(&all_day, time).approved, "{time}");
+        }
+    }
+
+    #[test]
+    fn malformed_time_rules_fail_closed() {
+        let utc = |start_hour, end_hour, timezone: &str| TimeRuleType::TradingHours {
+            start_hour,
+            end_hour,
+            timezone: timezone.to_string(),
+        };
+        for (rule, expected) in [
+            (
+                utc(9, 17, "Mars/Olympus"),
+                ViolationType::TradingHoursViolation,
+            ),
+            (utc(24, 6, "UTC"), ViolationType::TradingHoursViolation),
+            (utc(9, 25, "UTC"), ViolationType::TradingHoursViolation),
+            (utc(9, 9, "UTC"), ViolationType::TradingHoursViolation),
+            (
+                TimeRuleType::BlackoutPeriod {
+                    start: at("2027-01-13T14:00:00Z"),
+                    end: at("2027-01-13T13:00:00Z"),
+                    reason: "reversed".to_string(),
+                },
+                ViolationType::BlackoutPeriod,
+            ),
+        ] {
+            let checker = checker_with_rules(vec![("bad", 10, rule)]);
+            let result = check_at(&checker, "2027-01-13T12:00:00Z");
+            assert_rejected(&result, expected, "bad");
+            let violation = &result.violations[0];
+            assert_eq!(violation.severity, ViolationSeverity::Critical);
+            assert!(violation.description.contains("malformed"));
+            assert!(violation.details.contains_key("malformed"));
+        }
+    }
+
+    #[test]
+    fn disabled_time_rules_are_skipped() {
+        let mut policy = PolicyGraph::new();
+        policy.add_node(PolicyNode {
+            id: "blackout".to_string(),
+            name: "blackout".to_string(),
+            description: String::new(),
+            node_type: PolicyNodeType::TimeRule(TimeRule {
+                rule_type: blackout(),
+            }),
+            enabled: false,
+            priority: 10,
+            created_at: at("2026-01-01T00:00:00Z"),
+        });
+        let checker = ComplianceChecker::new(policy);
+        assert!(check_at(&checker, "2027-01-13T13:30:00Z").approved);
+    }
+
+    #[test]
+    fn time_rules_are_evaluated_in_priority_order() {
+        let hours = TimeRuleType::TradingHours {
+            start_hour: 15,
+            end_hour: 16,
+            timezone: "UTC".to_string(),
+        };
+        let checker =
+            checker_with_rules(vec![("a-hours", 20, hours), ("z-blackout", 5, blackout())]);
+        let result = check_at(&checker, "2027-01-13T13:30:00Z");
+        assert_rejected(&result, ViolationType::BlackoutPeriod, "z-blackout");
+    }
+
+    #[test]
+    fn time_rules_do_not_read_the_system_clock() {
+        // A blackout years in the past still applies to an order dated in it.
+        let checker = checker_with_rules(vec![(
+            "past",
+            10,
+            TimeRuleType::BlackoutPeriod {
+                start: at("2001-01-01T00:00:00Z"),
+                end: at("2001-01-02T00:00:00Z"),
+                reason: "historic".to_string(),
+            },
+        )]);
+        let result = check_at(&checker, "2001-01-01T12:00:00Z");
+        assert_rejected(&result, ViolationType::BlackoutPeriod, "past");
+    }
 
     fn create_test_context() -> ComplianceContext {
         ComplianceContext {
@@ -659,6 +1179,7 @@ mod tests {
                 taxonomy: "regulatory".to_string(),
                 surface_type: "MacroPrint".to_string(),
                 is_eqc_approved: true,
+                event_times: vec![],
             },
             order: OrderInfo {
                 id: "order-1".to_string(),
@@ -666,6 +1187,7 @@ mod tests {
                 quantity: 100,
                 price: Some(5000),
                 notional_value: 50000.0,
+                order_time: at("2027-01-13T12:00:00Z"),
             },
             existing_positions: HashMap::new(),
             attestations: vec![],
