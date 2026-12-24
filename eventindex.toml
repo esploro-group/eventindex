@@ -48,7 +48,16 @@ min_confidence_threshold = 0.7
 dispute_window_hours = 24
 
 [modules.oracle.feed_sources]
-# Empty for now, will be populated later
+# Keyed by source id. A feed is accepted only if it is signed by one of the
+# source's publisher_keys (hex Ed25519 public keys); with no sources listed,
+# every feed is rejected. Example:
+#
+# [modules.oracle.feed_sources.eventindex-adjudicator]
+# source_type = "manual"
+# refresh_interval_secs = 0
+# reliability_weight = 1.0
+# publisher_keys = ["<hex-encoded Ed25519 public key>"]
+# first_party_adjudicator = true
 
 [modules.data_engine]
 duckdb_path = "./data/analytics.duckdb"

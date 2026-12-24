@@ -98,6 +98,16 @@ pub struct FeedSourceConfig {
     pub api_key: Option<String>,
     pub refresh_interval_secs: u64,
     pub reliability_weight: f64,
+    /// Hex-encoded Ed25519 public keys allowed to sign feeds for this
+    /// source. The table key under `feed_sources` is the source id
+    /// (`FeedSource::primary_id()`). Feeds from a source with no keys are
+    /// rejected.
+    #[serde(default)]
+    pub publisher_keys: Vec<String>,
+    /// Whether these keys belong to a first-party adjudicator. Only such
+    /// keys may sign `FeedSource::FirstParty` feeds.
+    #[serde(default)]
+    pub first_party_adjudicator: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

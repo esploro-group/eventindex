@@ -213,9 +213,14 @@ blocked_jurisdictions = ["GB", "EU", "CA", "AU", "SG"]
 | `dispute_window_hours` | integer | `24` |
 | `feed_sources` | table | `[modules.oracle.feed_sources]` (may be empty) |
 
-Each entry under `feed_sources` has `source_type` (string), optional
-`endpoint` and `api_key`, `refresh_interval_secs` and `reliability_weight`.
-None of these are consumed yet.
+Each entry under `feed_sources` is keyed by the source id (the
+`FeedSource::primary_id()` of the feeds it publishes) and has `source_type`
+(string), optional `endpoint` and `api_key`, `refresh_interval_secs`,
+`reliability_weight`, `publisher_keys` (list of hex-encoded Ed25519 public
+keys, default empty) and `first_party_adjudicator` (bool, default `false`).
+The oracle module reads `publisher_keys` and `first_party_adjudicator` to
+decide which feeds it accepts; the other keys are not consumed yet. See
+[Publisher keys](../features/oracle.md#publisher-keys).
 
 ### `[modules.data_engine]`
 

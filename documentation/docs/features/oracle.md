@@ -6,7 +6,8 @@ and every resolution carries an Ed25519 signature.
 
 !!! note "Current status"
     The oracle is a library. It does not fetch data from external sources
-    itself: callers build `OracleFeed`s and submit them. There are no REST
+    itself: callers build `OracleFeed`s and submit them, and a feed is only
+    accepted if it is signed by a registered publisher key. There are no REST
     endpoints for resolutions or disputes, and settlement of positions is not
     implemented.
 
@@ -58,7 +59,74 @@ A feed's effective confidence is `base_reliability × confidence`.
 
 Signature helpers: `verify_feed_signature`, `verify_feed` (optionally against
 a list of allowed keys), `verify_signature`, and `SignerRegistry` for
-per-source and global trusted keys.
+per-source and global trusted keys. `verify_feed_signature` and
+`verify_feed(feed, None)` only check that the signature matches the key
+carried in the feed. That proves the feed was not altered, not who sent it:
+anyone can generate a key pair. Use `PublisherRegistry::verify` to decide
+whether a feed is trusted.
+
+## Publisher keys
+
+A feed counts only if it is signed by a public key registered for its source.
+`OracleConfig::publishers` is a `PublisherRegistry` that maps a source id
+(`FeedSource::primary_id()`: the provider, agency or adjudicator id) to its
+allowed Ed25519 public keys, each with a `PublisherRole`:
+
+| Role | May sign |
+|------|----------|
+| `Standard` | Feeds for that source id; they are aggregated with the others |
+| `FirstPartyAdjudicator` | Also `FeedSource::FirstParty` feeds, which settle a surface on their own (`FirstPartyOverride`) |
+
+`Oracle::submit_feed` calls `PublisherRegistry::verify` before a feed is
+stored or aggregated, and returns an error wrapping a `FeedRejection` when:
+
+| Reason (`FeedRejection::reason`) | Cause |
+|---|---|
+| `unsigned` | No signature or no signer key |
+| `malformed_signature` | Signature or key has the wrong length |
+| `unknown_source` | No keys are registered for the source id |
+| `key_not_registered` | The signer key is not registered for this source (including a key registered for a different source) |
+| `first_party_not_authorized` | A `FirstParty` feed signed by a key without the `FirstPartyAdjudicator` role |
+| `invalid_signature` | The signature does not match the feed's contents |
+| `invalid_feed` | Timestamp in the future or confidence outside 0.0–1.0 |
+
+The registry is empty by default, so an oracle with no configured keys
+rejects every feed. `Oracle::rejections()` returns the total number of
+rejected feeds, counts by reason and the last 100 rejections, and the
+module's health message includes the rejected count.
+`FeedAggregator::add_feed` takes a `VerifiedFeed`, which only
+`PublisherRegistry::verify` can create, so feeds cannot be added around the
+check.
+
+Register keys in code:
+
+```rust
+use oracle::{Oracle, OracleConfig, PublisherRegistry, PublisherRole};
+
+let mut publishers = PublisherRegistry::new();
+publishers.register_hex("FDA", "<64 hex chars>", PublisherRole::Standard)?;
+publishers.register_hex("eventindex-adjudicator", "<64 hex chars>", PublisherRole::FirstPartyAdjudicator)?;
+let mut oracle = Oracle::with_config(OracleConfig { publishers, ..Default::default() });
+```
+
+or in `eventindex.toml`, where the table key is the source id:
+
+```toml
+[modules.oracle.feed_sources.FDA]
+source_type = "http"
+refresh_interval_secs = 300
+reliability_weight = 0.9
+publisher_keys = ["<hex-encoded Ed25519 public key>"]
+
+[modules.oracle.feed_sources.eventindex-adjudicator]
+source_type = "manual"
+refresh_interval_secs = 0
+reliability_weight = 1.0
+publisher_keys = ["<hex-encoded Ed25519 public key>"]
+first_party_adjudicator = true
+```
+
+`OracleSigner::public_key_hex()` gives the hex form of a signer's public key.
 
 ## Aggregation
 
@@ -67,7 +135,8 @@ per-source and global trusted keys.
 `dissenting_sources`, `has_consensus`, `aggregation_method`, ...):
 
 1. Feeds below `min_confidence` or older than `max_feed_age_seconds` are dropped.
-2. If a first-party feed is present, its value wins (`FirstPartyOverride`).
+2. If a first-party feed signed by a registered first-party adjudicator key is
+   present, its value wins (`FirstPartyOverride`).
 3. A single remaining feed is used as is (`SingleSource`); consensus requires
    at least `min_sources` feeds.
 4. Numeric values are combined by weighted average (`WeightedAverage`); a
@@ -122,9 +191,10 @@ surface). `Oracle` wraps a `FeedAggregator` and optional storage behind
 ## Configuration
 
 `eventindex.toml` has a `[modules.oracle]` section (`aggregation_window_secs`,
-`min_confidence_threshold`, `dispute_window_hours`, `feed_sources`), but the
-orchestrator currently starts the oracle module with its built-in defaults
-and does not read these keys. See
+`min_confidence_threshold`, `dispute_window_hours`, `feed_sources`). The
+orchestrator reads the publisher keys under `feed_sources` (see
+[Publisher keys](#publisher-keys)); the other keys are not read yet and the
+module uses its built-in defaults for them. See
 [Configuration](../getting-started/configuration.md).
 
 ## Tests
