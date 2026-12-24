@@ -36,7 +36,7 @@ curl -s localhost:8080/api/v1/portfolio/$H/timeline
 ### Market snapshot
 
 ```bash
-curl -s localhost:8080/api/v1/surfaces/FDA-APPROVAL-XYZ-2025/market
+curl -s localhost:8080/api/v1/surfaces/FDA-APPROVAL-XYZ/market
 ```
 
 ### Order ticket (acknowledged, not routed)
@@ -45,7 +45,7 @@ curl -s localhost:8080/api/v1/surfaces/FDA-APPROVAL-XYZ-2025/market
 curl -s -X POST localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/orders \
   -H 'Content-Type: application/json' \
   -d '{
-        "surface_id": "FDA-APPROVAL-XYZ-2025",
+        "surface_id": "FDA-APPROVAL-XYZ",
         "side": "Buy",
         "order_type": "Limit",
         "quantity": 1000,

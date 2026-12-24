@@ -38,7 +38,7 @@ async fn health_and_portfolio_endpoints() {
     assert_eq!(s, 200);
     assert_eq!(summary["success"], true);
     assert_eq!(summary["data"]["total_positions"], 3);
-    // Only FED-RATE-MAR-2025 (short 5,000) is linked to an exposure:
+    // Only FED-RATE-MAR (short 5,000) is linked to an exposure:
     // -5,000 x 0.6 / 3,500,000 x 100 (#31).
     let crr = summary["data"]["crr"].as_f64().unwrap();
     assert!(
@@ -73,7 +73,7 @@ async fn order_submission_is_acknowledged() {
     let r = reqwest::Client::new()
         .post(format!("{base}/api/v1/portfolio/HEDGE-PHARMA-001/orders"))
         .json(&serde_json::json!({
-            "surface_id": "FDA-APPROVAL-XYZ-2025",
+            "surface_id": "FDA-APPROVAL-XYZ",
             "side": "Buy",
             "quantity": 100,
             "order_type": "Market",

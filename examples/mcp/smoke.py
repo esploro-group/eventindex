@@ -41,7 +41,7 @@ async def main() -> None:
                 {
                     "hedger_id": "HEDGE-PHARMA-001",
                     "jurisdiction": "US",
-                    "surface_id": "FDA-APPROVAL-XYZ-2025",
+                    "surface_id": "FDA-APPROVAL-XYZ",
                     "taxonomy": "sports",
                     "quantity": 1000,
                     "notional_usd": 630000,

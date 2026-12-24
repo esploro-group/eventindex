@@ -19,7 +19,7 @@ BASE = {
     "hedger_id": "HEDGE-PHARMA-001",
     "jurisdiction": "US",
     "tier": "tier1",
-    "surface_id": "FDA-APPROVAL-XYZ-2025",
+    "surface_id": "FDA-APPROVAL-XYZ",
     "taxonomy": "regulatory",
     "quantity": 1000,
     "notional_usd": 630000,

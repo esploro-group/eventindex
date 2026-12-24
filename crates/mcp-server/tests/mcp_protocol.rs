@@ -93,14 +93,12 @@ async fn surfaces_hedgers_and_portfolio() {
     let surfaces = call(&client, "list_surfaces", json!({})).await;
     let list = structured(&surfaces)["surfaces"].as_array().unwrap();
     assert_eq!(list.len(), 5);
-    assert!(list
-        .iter()
-        .any(|s| s["surface_id"] == "FDA-APPROVAL-XYZ-2025"));
+    assert!(list.iter().any(|s| s["surface_id"] == "FDA-APPROVAL-XYZ"));
 
     let snap = call(
         &client,
         "get_market_snapshot",
-        json!({"surface_id": "FDA-APPROVAL-XYZ-2025"}),
+        json!({"surface_id": "FDA-APPROVAL-XYZ"}),
     )
     .await;
     assert_eq!(structured(&snap)["best_bid"], json!(0.62));
@@ -120,7 +118,7 @@ async fn surfaces_hedgers_and_portfolio() {
     assert_eq!(s["unhedged_count"], json!(2));
     // 5,000,000 * 0.4 + 2,500,000 * 0.6
     assert_eq!(s["unhedged_value"].as_f64().unwrap(), 3_500_000.0);
-    // Short 5,000 FED-RATE-MAR-2025 against EXP-002: -5,000 x 0.6 / 3,500,000 x 100
+    // Short 5,000 FED-RATE-MAR against EXP-002: -5,000 x 0.6 / 3,500,000 x 100
     let crr = s["crr"].as_f64().unwrap();
     assert!(
         (crr - (-3_000.0 / 3_500_000.0 * 100.0)).abs() < 1e-9,
@@ -151,7 +149,7 @@ async fn surfaces_hedgers_and_portfolio() {
     assert!(view["crr_metrics"].is_object());
     assert_eq!(view["crr_metrics"]["crr_trend"], json!([]));
     for p in view["surfaces"].as_array().unwrap() {
-        let linked = p["surface_id"] == "FED-RATE-MAR-2025";
+        let linked = p["surface_id"] == "FED-RATE-MAR";
         assert_eq!(p["hedge_ratio"].is_null(), !linked, "{p}");
     }
 
@@ -173,7 +171,7 @@ fn order(overrides: Value) -> Value {
         "hedger_id": "HEDGE-PHARMA-001",
         "jurisdiction": "US",
         "tier": "tier1",
-        "surface_id": "FDA-APPROVAL-XYZ-2025",
+        "surface_id": "FDA-APPROVAL-XYZ",
         "taxonomy": "regulatory",
         "quantity": 1000,
         "notional_usd": 630000.0
@@ -373,7 +371,7 @@ async fn hedge_simulation_is_reproducible_and_reduces_variance() {
             "impact_max": 9000000.0,
             "hedge_effectiveness": 0.8,
             "hedge_cost": 400000.0,
-            "surface_id": "FDA-APPROVAL-XYZ-2025"
+            "surface_id": "FDA-APPROVAL-XYZ"
         }],
         "num_simulations": 5000,
         "seed": 7
@@ -431,7 +429,7 @@ async fn hedge_simulation_with_as_of_gives_byte_identical_json_and_tracks_seed()
             "impact_max": 9000000.0,
             "hedge_effectiveness": 0.8,
             "hedge_cost": 400000.0,
-            "surface_id": "FDA-APPROVAL-XYZ-2025"
+            "surface_id": "FDA-APPROVAL-XYZ"
         }],
         "num_simulations": 1000,
         "seed": 7,

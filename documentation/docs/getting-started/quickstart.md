@@ -36,7 +36,7 @@ curl -s localhost:8080/health
 curl -s localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/summary
 curl -s localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/exposures
 curl -s localhost:8080/api/v1/surfaces
-curl -s localhost:8080/api/v1/surfaces/FDA-APPROVAL-XYZ-2025/market
+curl -s localhost:8080/api/v1/surfaces/FDA-APPROVAL-XYZ/market
 ```
 
 The full route list is in [REST API](../api/rest-api.md) and
@@ -50,7 +50,7 @@ claude mcp add eventindex -- "$PWD/target/debug/eventindex-mcp"
 
 Then ask, for example: *"Which of HEDGE-PHARMA-001's unhedged exposures has the
 largest probability-weighted impact, and would a US tier-1 buy of 1,000
-contracts on FDA-APPROVAL-XYZ-2025 pass pre-trade compliance?"*
+contracts on FDA-APPROVAL-XYZ pass pre-trade compliance?"*
 
 Other clients (Claude Desktop, Cursor, VS Code) are covered in
 [MCP server](../integrations/mcp.md).

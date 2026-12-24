@@ -22,7 +22,7 @@ hedgers, `Tier2` liquidity providers, `Tier3` read-only observers).
 
 An event-risk contract on a dated event: a regulatory decision, a macro
 release or an infrastructure event. Examples from the demo dataset:
-`FDA-APPROVAL-XYZ-2025`, `FED-RATE-MAR-2025`, `CPI-PRINT-Q1-2025`. Surface
+`FDA-APPROVAL-XYZ`, `FED-RATE-MAR`, `CPI-PRINT-Q1`. Surface
 categories are `Regulatory`, `Macro`, `Infrastructure`, `Commodity`,
 `Corporate` and `Technology`.
 

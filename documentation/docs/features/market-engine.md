@@ -85,7 +85,7 @@ use uuid::Uuid;
 fn limit(hedger: &str, side: OrderSide, quantity: u64, price: u64) -> Order {
     Order {
         id: Uuid::new_v4(),
-        surface_id: "FDA-APPROVAL-XYZ-2025".to_string(),
+        surface_id: "FDA-APPROVAL-XYZ".to_string(),
         hedger_id: hedger.to_string(),
         side,
         order_type: OrderType::Limit,
@@ -102,7 +102,7 @@ engine.add_order(limit("MM-001", OrderSide::Sell, 100, 48));
 let result = engine.add_order(limit("HEDGE-PHARMA-001", OrderSide::Buy, 60, 50));
 assert_eq!(result.trades.len(), 1);        // 60 filled at the resting price, 48
 assert_eq!(result.remaining_quantity, 0);
-assert_eq!(engine.get_best_ask(&"FDA-APPROVAL-XYZ-2025".to_string()), Some(48)); // 40 left
+assert_eq!(engine.get_best_ask(&"FDA-APPROVAL-XYZ".to_string()), Some(48)); // 40 left
 ```
 
 The unit tests in `crates/market-engine/src/matching.rs` cover price

@@ -113,7 +113,7 @@ is `null`, not a placeholder:
 | `surface_performance[].win_rate`, `avg_hold_time_hours` | `null` until closed-trade history is stored |
 | `crr_trend` | Empty until CRR history is recorded |
 
-In the demo only `FED-RATE-MAR-2025` is linked to an exposure (EXP-002), and
+In the demo only `FED-RATE-MAR` is linked to an exposure (EXP-002), and
 the hedger is short 5,000 contracts on it, so the position adds 5,000 to that
 loss: `reduction_amount` is −5,000 × 0.6 = −3,000 and CRR is about −0.086%.
 
@@ -150,7 +150,7 @@ Content-Type: application/json
 
 ```json
 {
-  "surface_id": "FDA-APPROVAL-XYZ-2025",
+  "surface_id": "FDA-APPROVAL-XYZ",
   "side": "Buy",
   "order_type": "Limit",
   "quantity": 1000,
@@ -182,7 +182,7 @@ Response (`202 Accepted`):
     "status": "Accepted",
     "filled_quantity": 0,
     "average_price": null,
-    "message": "Order accepted for HEDGE-PHARMA-001 on FDA-APPROVAL-XYZ-2025",
+    "message": "Order accepted for HEDGE-PHARMA-001 on FDA-APPROVAL-XYZ",
     "timestamp": "..."
   },
   "timestamp": "..."
@@ -200,8 +200,8 @@ For a real pre-trade compliance check, use the MCP tool
 | `GET` | `/api/v1/surfaces` | Array of `{surface_id, name, category, status, expected_resolution}` |
 | `GET` | `/api/v1/surfaces/{surface_id}/market` | `MarketDataSnapshot`: `best_bid`, `best_ask`, `last_price`, `volume_24h`, `implied_probability`, `timestamp` |
 
-The demo dataset has market snapshots for `FDA-APPROVAL-XYZ-2025`,
-`FED-RATE-MAR-2025` and `CPI-PRINT-Q1-2025`; other surface ids return 404.
+The demo dataset has market snapshots for `FDA-APPROVAL-XYZ`,
+`FED-RATE-MAR` and `CPI-PRINT-Q1`; other surface ids return 404.
 
 ## Analytics
 

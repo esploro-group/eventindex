@@ -12,8 +12,8 @@ def test_health(client):
 def test_surfaces_and_market(client):
     surfaces = client.list_surfaces()
     ids = {s.surface_id for s in surfaces}
-    assert "FDA-APPROVAL-XYZ-2025" in ids
-    snap = client.get_market("FDA-APPROVAL-XYZ-2025")
+    assert "FDA-APPROVAL-XYZ" in ids
+    snap = client.get_market("FDA-APPROVAL-XYZ")
     assert snap.best_bid == 0.62 and snap.best_ask == 0.65
     assert snap.spread == pytest.approx(0.03)
 
@@ -24,17 +24,17 @@ def test_portfolio(client):
     assert summary.total_positions == 3
     assert summary.unhedged_count == 2
     assert summary.unhedged_value == pytest.approx(3_500_000.0)
-    # Only FED-RATE-MAR-2025 (short 5,000) hedges an exposure (EXP-002, p=0.6).
+    # Only FED-RATE-MAR (short 5,000) hedges an exposure (EXP-002, p=0.6).
     assert summary.crr == pytest.approx(-3_000.0 / 3_500_000.0 * 100.0)
     positions = client.get_positions(HEDGER)
     ratios = {p.surface_id: p.hedge_ratio for p in positions}
-    assert ratios["FED-RATE-MAR-2025"] == pytest.approx(-5_000.0 / 2_500_000.0)
-    assert ratios["FDA-APPROVAL-XYZ-2025"] is None
-    assert ratios["CPI-PRINT-Q1-2025"] is None
+    assert ratios["FED-RATE-MAR"] == pytest.approx(-5_000.0 / 2_500_000.0)
+    assert ratios["FDA-APPROVAL-XYZ"] is None
+    assert ratios["CPI-PRINT-Q1"] is None
     assert {p.surface_id for p in positions} == {
-        "FDA-APPROVAL-XYZ-2025",
-        "FED-RATE-MAR-2025",
-        "CPI-PRINT-Q1-2025",
+        "FDA-APPROVAL-XYZ",
+        "FED-RATE-MAR",
+        "CPI-PRINT-Q1",
     }
     exposures = client.get_exposures(HEDGER)
     assert sum(e.expected_impact for e in exposures) == pytest.approx(summary.unhedged_value)
@@ -47,7 +47,7 @@ def test_portfolio(client):
 
 
 def test_order_ack_and_cancel(client):
-    ack = client.submit_order(HEDGER, "FDA-APPROVAL-XYZ-2025", "Buy", 100, price=0.64)
+    ack = client.submit_order(HEDGER, "FDA-APPROVAL-XYZ", "Buy", 100, price=0.64)
     assert ack.status == "Accepted"
     cancelled = client.cancel_order(HEDGER, ack.order_id)
     assert cancelled.status == "Cancelled"

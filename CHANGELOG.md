@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Demo surface ids no longer carry a year, so the sample data does not look out of date: `FDA-APPROVAL-XYZ`, `FED-RATE-MAR`, `CPI-PRINT-Q1`, `EPA-CARBON-RULE` and `FAA-CERT-BOEING`. Requests that use the old ids return 404 (#115).
 - Surveillance: the spoofing, wash-trade and excessive-quoting windows and minimums are fields on `SurveillanceThresholds`; the defaults keep the previous values (#99).
 - With `--events`, `event_set_hash` in `check_order_compliance` and `get_compliance_policy` is the sha256 of the events file, so it changes when an event moves by a few hours (#92).
 

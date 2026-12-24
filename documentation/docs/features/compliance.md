@@ -134,7 +134,7 @@ let result = checker.check(&ComplianceContext {
         compliance_status: ComplianceStatus::Approved,
     },
     surface: SurfaceInfo {
-        id: "FDA-APPROVAL-XYZ-2025".into(),
+        id: "FDA-APPROVAL-XYZ".into(),
         taxonomy: "regulatory".into(),
         surface_type: "fda".into(),
         is_eqc_approved: true,

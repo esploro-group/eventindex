@@ -236,20 +236,20 @@ get_unhedged_exposures {"hedger_id": "HEDGE-PHARMA-001"}
 -> EXP-001 "Q2 FDA approval dependency for Drug ABC": impact 5000000, probability 0.4,
            priority High, recommended_surface null
    EXP-002 "Interest rate sensitivity on floating debt": impact 2500000, probability 0.6,
-           priority Medium, recommended_surface FED-RATE-MAR-2025
+           priority Medium, recommended_surface FED-RATE-MAR
 
-get_market_snapshot {"surface_id": "FED-RATE-MAR-2025"}
+get_market_snapshot {"surface_id": "FED-RATE-MAR"}
 -> best_bid 0.45, best_ask 0.48, implied_probability 0.46, volume_24h 500000
 
 list_surfaces {}
--> five surfaces; FED-RATE-MAR-2025 is Macro, Active
+-> five surfaces; FED-RATE-MAR is Macro, Active
 ```
 
 and answered (abridged):
 
 > HEDGE-PHARMA-001 (demo dataset) has **$3.5M of probability-weighted unhedged event risk**
 > across 2 exposures (`get_portfolio_summary`). [...] The Drug ABC FDA risk, which is high
-> priority, has no suggested surface. [...] The FED-RATE-MAR-2025 market prices the event at
+> priority, has no suggested surface. [...] The FED-RATE-MAR market prices the event at
 > 0.46 (`get_market_snapshot`), while the exposure itself assumes 0.60. [...] All the tools are
 > read-only, so no orders were placed, and this isn't trading advice.
 
@@ -257,14 +257,14 @@ and answered (abridged):
 
 `codex exec` with the plugin installed through `codex plugin marketplace add` (from a local
 checkout) and `codex plugin add eventindex@eventindex`, asked *"Would a buy of 500
-contracts (notional 230000 USD) on FED-RATE-MAR-2025 for hedger HEDGE-PHARMA-001, a US tier1
+contracts (notional 230000 USD) on FED-RATE-MAR for hedger HEDGE-PHARMA-001, a US tier1
 institutional account, pass compliance?"* Codex opened the `eventindex-hedge-compliance` skill,
 looked up the taxonomy (`list_surfaces`) and the existing position (`get_portfolio`) instead of
 guessing them, and then called:
 
 ```text
 check_order_compliance {"hedger_id": "HEDGE-PHARMA-001", "jurisdiction": "US",
-  "surface_id": "FED-RATE-MAR-2025", "taxonomy": "Macro", "side": "buy", "quantity": 500,
+  "surface_id": "FED-RATE-MAR", "taxonomy": "Macro", "side": "buy", "quantity": 500,
   "notional_usd": 230000, "tier": "tier1", "is_retail": false, "existing_position": -5000}
 -> {"approved": true, "decision": "Approved", "jurisdiction_rule_found": true,
     "violations": [], "required_attestations": [],
@@ -287,7 +287,7 @@ simulate_hedge_scenario {"base_revenue": 120000000, "base_costs": 100000000, "se
   "risk_events": [
     {"name": "EXP-001", "probability": 0.4, "impact_min": 5000000, "impact_mode": 5000000, "impact_max": 5000000},
     {"name": "EXP-002", "probability": 0.6, "impact_min": 2500000, "impact_mode": 2500000, "impact_max": 2500000,
-     "hedge_effectiveness": 0.8, "hedge_cost": 230000, "surface_id": "FED-RATE-MAR-2025"}]}
+     "hedge_effectiveness": 0.8, "hedge_cost": 230000, "surface_id": "FED-RATE-MAR"}]}
 -> base_case:   expected_value 16507250, var_95 4007250, cvar_95 4007250, prob_miss_budget 0.7582
    hedged_case: expected_value 17714650, var_95 3214650, cvar_95 3214650, prob_miss_budget 0.7582
    cost_benefit: total_hedge_cost 230000, expected_loss_reduction 1207400, net_benefit 977400

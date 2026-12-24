@@ -129,7 +129,7 @@ def test_allow_submits_limit_order_once():
             client,
             gate.url,
             hedger_id="HEDGE-PHARMA-001",
-            surface_id="FDA-APPROVAL-XYZ-2025",
+            surface_id="FDA-APPROVAL-XYZ",
             side="Buy",
             quantity=100,
             price=0.64,
@@ -154,14 +154,14 @@ def test_allow_market_order_uses_last_price_from_get_market():
             client,
             gate.url,
             hedger_id="HEDGE-PHARMA-001",
-            surface_id="FDA-APPROVAL-XYZ-2025",
+            surface_id="FDA-APPROVAL-XYZ",
             side="Buy",
             quantity=200,
             price=None,
         )
     assert code == 0
     assert ack is not None
-    assert client.market_lookups == ["FDA-APPROVAL-XYZ-2025"]
+    assert client.market_lookups == ["FDA-APPROVAL-XYZ"]
     assert len(client.submitted) == 1
     assert gate.requests[0][2]["tool_input"]["notional_usd"] == 100.0
 
@@ -177,7 +177,7 @@ def test_requires_human_approval_never_submits(capsys):
             client,
             gate.url,
             hedger_id="HEDGE-PHARMA-001",
-            surface_id="FDA-APPROVAL-XYZ-2025",
+            surface_id="FDA-APPROVAL-XYZ",
             side="Buy",
             quantity=50000,
             price=0.64,
@@ -198,7 +198,7 @@ def test_deny_never_submits():
             client,
             gate.url,
             hedger_id="HEDGE-PHARMA-001",
-            surface_id="FDA-APPROVAL-XYZ-2025",
+            surface_id="FDA-APPROVAL-XYZ",
             side="Buy",
             quantity=50000,
             price=0.64,
@@ -215,7 +215,7 @@ def test_unreachable_gate_fails_closed_and_never_submits():
         client,
         _closed_url(),
         hedger_id="HEDGE-PHARMA-001",
-        surface_id="FDA-APPROVAL-XYZ-2025",
+        surface_id="FDA-APPROVAL-XYZ",
         side="Buy",
         quantity=100,
         price=0.64,

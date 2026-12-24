@@ -143,35 +143,35 @@ impl PortfolioService {
         // Add sample surfaces
         let sample_surfaces = vec![
             SurfaceInfo {
-                surface_id: "FDA-APPROVAL-XYZ-2025".to_string(),
+                surface_id: "FDA-APPROVAL-XYZ".to_string(),
                 name: "FDA Approval - Drug XYZ".to_string(),
                 category: SurfaceCategory::Regulatory,
                 expected_resolution: Some(Utc::now() + chrono::Duration::days(30)),
                 status: PositionStatus::Active,
             },
             SurfaceInfo {
-                surface_id: "FED-RATE-MAR-2025".to_string(),
-                name: "Fed Rate Decision March 2025".to_string(),
+                surface_id: "FED-RATE-MAR".to_string(),
+                name: "Fed Rate Decision March".to_string(),
                 category: SurfaceCategory::Macro,
                 expected_resolution: Some(Utc::now() + chrono::Duration::days(45)),
                 status: PositionStatus::Active,
             },
             SurfaceInfo {
-                surface_id: "CPI-PRINT-Q1-2025".to_string(),
-                name: "CPI Print Q1 2025".to_string(),
+                surface_id: "CPI-PRINT-Q1".to_string(),
+                name: "CPI Print Q1".to_string(),
                 category: SurfaceCategory::Macro,
                 expected_resolution: Some(Utc::now() + chrono::Duration::days(15)),
                 status: PositionStatus::Active,
             },
             SurfaceInfo {
-                surface_id: "EPA-CARBON-RULE-2025".to_string(),
+                surface_id: "EPA-CARBON-RULE".to_string(),
                 name: "EPA Carbon Rule Decision".to_string(),
                 category: SurfaceCategory::Regulatory,
                 expected_resolution: Some(Utc::now() + chrono::Duration::days(60)),
                 status: PositionStatus::Active,
             },
             SurfaceInfo {
-                surface_id: "FAA-CERT-BOEING-2025".to_string(),
+                surface_id: "FAA-CERT-BOEING".to_string(),
                 name: "FAA Certification - Boeing MAX".to_string(),
                 category: SurfaceCategory::Regulatory,
                 expected_resolution: Some(Utc::now() + chrono::Duration::days(90)),
@@ -190,9 +190,9 @@ impl PortfolioService {
         {
             let mut market_data = self.market_data.write().unwrap();
             market_data.insert(
-                "FDA-APPROVAL-XYZ-2025".to_string(),
+                "FDA-APPROVAL-XYZ".to_string(),
                 MarketDataSnapshot {
-                    surface_id: "FDA-APPROVAL-XYZ-2025".to_string(),
+                    surface_id: "FDA-APPROVAL-XYZ".to_string(),
                     best_bid: Some(0.62),
                     best_ask: Some(0.65),
                     last_price: Some(0.63),
@@ -202,9 +202,9 @@ impl PortfolioService {
                 },
             );
             market_data.insert(
-                "FED-RATE-MAR-2025".to_string(),
+                "FED-RATE-MAR".to_string(),
                 MarketDataSnapshot {
-                    surface_id: "FED-RATE-MAR-2025".to_string(),
+                    surface_id: "FED-RATE-MAR".to_string(),
                     best_bid: Some(0.45),
                     best_ask: Some(0.48),
                     last_price: Some(0.46),
@@ -214,9 +214,9 @@ impl PortfolioService {
                 },
             );
             market_data.insert(
-                "CPI-PRINT-Q1-2025".to_string(),
+                "CPI-PRINT-Q1".to_string(),
                 MarketDataSnapshot {
-                    surface_id: "CPI-PRINT-Q1-2025".to_string(),
+                    surface_id: "CPI-PRINT-Q1".to_string(),
                     best_bid: Some(0.55),
                     best_ask: Some(0.58),
                     last_price: Some(0.56),
@@ -233,21 +233,21 @@ impl PortfolioService {
         // Add some positions
         self.record_trade(
             "HEDGE-PHARMA-001",
-            "FDA-APPROVAL-XYZ-2025",
+            "FDA-APPROVAL-XYZ",
             OrderSide::Buy,
             10_000,
             0.55,
         );
         self.record_trade(
             "HEDGE-PHARMA-001",
-            "FED-RATE-MAR-2025",
+            "FED-RATE-MAR",
             OrderSide::Sell,
             5_000,
             0.50,
         );
         self.record_trade(
             "HEDGE-PHARMA-001",
-            "CPI-PRINT-Q1-2025",
+            "CPI-PRINT-Q1",
             OrderSide::Buy,
             3_000,
             0.52,
@@ -276,7 +276,7 @@ impl PortfolioService {
                 estimated_impact: 2_500_000.0,
                 probability: 0.6,
                 risk_date: Some(Utc::now() + chrono::Duration::days(60)),
-                recommended_surface: Some("FED-RATE-MAR-2025".to_string()),
+                recommended_surface: Some("FED-RATE-MAR".to_string()),
                 priority: ExposurePriority::Medium,
             },
         );
@@ -685,8 +685,8 @@ mod tests {
     /// Hand-checked figures for the demo hedger (#31).
     ///
     /// Exposures: EXP-001 5,000,000 @ p=0.4 with no linked surface, and
-    /// EXP-002 2,500,000 @ p=0.6 linked to FED-RATE-MAR-2025. The only linked
-    /// position is FED-RATE-MAR-2025, short 5,000 at an average 0.50, which
+    /// EXP-002 2,500,000 @ p=0.6 linked to FED-RATE-MAR. The only linked
+    /// position is FED-RATE-MAR, short 5,000 at an average 0.50, which
     /// pays -5,000 if the event resolves YES: it adds to EXP-002's loss.
     #[test]
     fn test_crr_calculation() {
@@ -695,12 +695,9 @@ mod tests {
         let crr = &view.crr_metrics;
 
         // hedge_ratio = -5,000 / 2,500,000; unlinked positions have none.
-        approx(
-            position(&view, "FED-RATE-MAR-2025").hedge_ratio.unwrap(),
-            -0.002,
-        );
-        assert_eq!(position(&view, "FDA-APPROVAL-XYZ-2025").hedge_ratio, None);
-        assert_eq!(position(&view, "CPI-PRINT-Q1-2025").hedge_ratio, None);
+        approx(position(&view, "FED-RATE-MAR").hedge_ratio.unwrap(), -0.002);
+        assert_eq!(position(&view, "FDA-APPROVAL-XYZ").hedge_ratio, None);
+        assert_eq!(position(&view, "CPI-PRINT-Q1").hedge_ratio, None);
 
         let h = &crr.hedged_vs_unhedged;
         // 5,000,000 x 0.4 + 2,500,000 x 0.6
@@ -729,7 +726,7 @@ mod tests {
         let fed = crr
             .surface_performance
             .iter()
-            .find(|m| m.surface_id == "FED-RATE-MAR-2025")
+            .find(|m| m.surface_id == "FED-RATE-MAR")
             .unwrap();
         approx(
             fed.crr_contribution.unwrap(),
@@ -738,7 +735,7 @@ mod tests {
 
         assert!(crr.crr_trend.is_empty());
         for event in &crr.risk_timeline {
-            assert_eq!(event.is_hedged, event.surface_id == "FED-RATE-MAR-2025");
+            assert_eq!(event.is_hedged, event.surface_id == "FED-RATE-MAR");
         }
     }
 

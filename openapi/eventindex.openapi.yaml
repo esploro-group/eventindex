@@ -438,7 +438,7 @@ components:
       name: surface_id
       in: path
       required: true
-      schema: { type: string, example: FDA-APPROVAL-XYZ-2025 }
+      schema: { type: string, example: FDA-APPROVAL-XYZ }
     From:
       name: from
       in: query

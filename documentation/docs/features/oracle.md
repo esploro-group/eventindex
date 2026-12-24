@@ -34,7 +34,7 @@ use oracle::{FeedBuilder, FeedSource, OracleSigner, ResolutionValue};
 
 let signer = OracleSigner::new();
 let feed = FeedBuilder::new(
-        "FDA-APPROVAL-XYZ-2025",
+        "FDA-APPROVAL-XYZ",
         FeedSource::GovAPI { endpoint: "https://example.gov/decisions".into(), agency: "FDA".into() },
     )
     .resolution(ResolutionValue::Boolean(true))

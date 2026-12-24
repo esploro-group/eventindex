@@ -66,7 +66,7 @@ impl Default for EventIndexMcp {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct SurfaceIdParams {
-    /// Surface identifier, e.g. "FDA-APPROVAL-XYZ-2025". Use `list_surfaces` to discover ids.
+    /// Surface identifier, e.g. "FDA-APPROVAL-XYZ". Use `list_surfaces` to discover ids.
     pub surface_id: String,
 }
 
@@ -768,7 +768,7 @@ impl EventIndexMcp {
             tier: default_tier(),
             is_retail: false,
             roles: Vec::new(),
-            surface_id: "FDA-APPROVAL-XYZ-2025".into(),
+            surface_id: "FDA-APPROVAL-XYZ".into(),
             taxonomy: "sports".into(),
             eqc_approved: true,
             side: default_side(),

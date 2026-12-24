@@ -25,7 +25,7 @@ from langchain_mcp_adapters.client import MultiServerMCPClient  # noqa: E402
 
 QUESTION = (
     "For hedger HEDGE-PHARMA-001, list the unhedged exposures, then check whether a "
-    "US tier-1 buy of 1,000 contracts (USD 630,000 notional) on FDA-APPROVAL-XYZ-2025 "
+    "US tier-1 buy of 1,000 contracts (USD 630,000 notional) on FDA-APPROVAL-XYZ "
     "(taxonomy 'regulatory') passes pre-trade compliance."
 )
 

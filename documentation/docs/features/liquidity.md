@@ -31,7 +31,7 @@ use liquidity::scripting::strategies;
 
 let mut module = LiquidityModule::new();
 let mm = MarketMakerProgram::new("MM-001", "Example LP", MMTier::Primary)
-    .with_surfaces(vec!["FED-RATE-MAR-2025".to_string()])
+    .with_surfaces(vec!["FED-RATE-MAR".to_string()])
     .with_strategy(strategies::SIMPLE_MM.to_string());
 module.register_market_maker(mm)?;
 
@@ -65,7 +65,7 @@ The `request` table passed to the strategy:
 ```lua
 request = {
     request_id = "...",
-    surface_id = "FED-RATE-MAR-2025",
+    surface_id = "FED-RATE-MAR",
     market = {
         implied_probability = 0.42,   -- optional
         volatility = 0.15,            -- optional

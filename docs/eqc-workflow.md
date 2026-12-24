@@ -181,7 +181,7 @@ After approval, a surface must have its resolution standard set before activatio
 ```rust
 // Set resolution standard
 process.set_resolution_standard(ResolutionStandard {
-    surface_id: "FDA-APPROVAL-XYZ-2025",
+    surface_id: "FDA-APPROVAL-XYZ",
     primary_source: DataSource { /* ... */ },
     backup_sources: vec![/* ... */],
     timing: ResolutionTiming {

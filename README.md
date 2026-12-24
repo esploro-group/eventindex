@@ -64,7 +64,7 @@ claude mcp add eventindex -- "$PWD/target/debug/eventindex-mcp"
 ```
 
 Step 2 returns 3 positions and 2 unhedged exposures for `HEDGE-PHARMA-001`.
-In Claude Code, ask *"Would a 500-contract buy on FDA-APPROVAL-XYZ-2025 for
+In Claude Code, ask *"Would a 500-contract buy on FDA-APPROVAL-XYZ for
 HEDGE-PHARMA-001 in the US pass compliance?"* to have it call
 `check_order_compliance`. Stop the API with `kill %1`.
 
