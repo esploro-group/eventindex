@@ -17,8 +17,26 @@ use oracle::aggregator::{AggregationMethod, AggregatorConfig, FeedAggregator};
 use oracle::dispute::{
     DisputeManager, DisputeProcess, DisputeStage, DisputeStatus, DisputeWindows, PanelVotes,
 };
-use oracle::feeds::{FeedBuilder, FeedSource};
+use oracle::feeds::{FeedBuilder, FeedSource, OracleFeed};
+use oracle::publishers::{PublisherRegistry, PublisherRole, VerifiedFeed};
 use oracle::signing::OracleSigner;
+
+/// Register `signer` for the feed's source (as a first-party adjudicator for
+/// first-party feeds) and verify the feed, as `Oracle::submit_feed` would.
+fn verify_with(feed: OracleFeed, signer: &OracleSigner) -> VerifiedFeed {
+    let role = if feed.is_first_party() {
+        PublisherRole::FirstPartyAdjudicator
+    } else {
+        PublisherRole::Standard
+    };
+    let mut registry = PublisherRegistry::new();
+    registry
+        .register(feed.source.primary_id(), signer.public_key(), role)
+        .unwrap();
+    registry
+        .verify(feed)
+        .expect("feed signed by a registered key")
+}
 
 /// Convert fixture to oracle feed
 #[allow(dead_code)]
@@ -26,7 +44,7 @@ fn fixture_to_feed(
     fixture: &FeedFixture,
     surface_id: &str,
     _base_time: chrono::DateTime<chrono::Utc>,
-) -> oracle::feeds::OracleFeed {
+) -> VerifiedFeed {
     let source = match fixture.source_type {
         FeedSourceType::GovApi => FeedSource::GovAPI {
             endpoint: format!("https://api.{}.gov/data", fixture.source_id),
@@ -50,10 +68,11 @@ fn fixture_to_feed(
 
     let signer = OracleSigner::new();
 
-    FeedBuilder::new(surface_id, source)
+    let feed = FeedBuilder::new(surface_id, source)
         .value(fixture.value.clone())
         .confidence(fixture.confidence)
-        .build_with_signer(|data| signer.sign(data))
+        .build_with_signer(|data| signer.sign(data));
+    verify_with(feed, &signer)
 }
 
 /// Test oracle aggregation with FDA approval scenario
@@ -350,7 +369,7 @@ fn test_dispute_window_expiry() {
     .confidence(0.9)
     .build_with_signer(|data| signer.sign(data));
 
-    aggregator.add_feed(feed);
+    aggregator.add_feed(verify_with(feed, &signer));
     let result = aggregator.aggregate("TEST-SURFACE");
 
     process
@@ -397,7 +416,7 @@ fn test_dispute_manager() {
     .confidence(0.9)
     .build_with_signer(|data| signer.sign(data));
 
-    aggregator.add_feed(feed);
+    aggregator.add_feed(verify_with(feed, &signer));
     let result = aggregator.aggregate("SURFACE-1");
 
     manager
@@ -487,6 +506,115 @@ fn test_concurrent_disputes() {
     );
 }
 
+/// Feeds submitted through `Oracle::submit_feed` only count when signed by a
+/// registered publisher key; a forged first-party feed cannot settle (#18).
+#[test]
+fn test_oracle_submit_feed_requires_registered_publishers() {
+    use oracle::{FeedRejection, Oracle, OracleConfig};
+
+    let surface = "SEC-RULING";
+    let newswire_1 = OracleSigner::new();
+    let newswire_2 = OracleSigner::new();
+    let adjudicator = OracleSigner::new();
+
+    let mut publishers = PublisherRegistry::new();
+    publishers
+        .register_hex(
+            "newswire-1",
+            &newswire_1.public_key_hex(),
+            PublisherRole::Standard,
+        )
+        .unwrap();
+    publishers
+        .register_hex(
+            "newswire-2",
+            &newswire_2.public_key_hex(),
+            PublisherRole::Standard,
+        )
+        .unwrap();
+    publishers
+        .register_hex(
+            "eventindex-adjudicator",
+            &adjudicator.public_key_hex(),
+            PublisherRole::FirstPartyAdjudicator,
+        )
+        .unwrap();
+    let mut oracle = Oracle::with_config(OracleConfig {
+        publishers,
+        ..Default::default()
+    });
+
+    let newswire = |provider: &str| FeedSource::Newswire {
+        provider: provider.to_string(),
+        article_id: None,
+        url: None,
+    };
+    let first_party = FeedSource::FirstParty {
+        adjudicator_id: "eventindex-adjudicator".to_string(),
+        adjudicator_name: "EventIndex Adjudicator".to_string(),
+    };
+    let build = |source: FeedSource, value: &str, signer: &OracleSigner| {
+        FeedBuilder::new(surface, source)
+            .value(serde_json::json!(value))
+            .confidence(0.9)
+            .build_with_signer(|data| signer.sign(data))
+    };
+
+    oracle
+        .submit_feed(build(newswire("newswire-1"), "fine_issued", &newswire_1))
+        .unwrap();
+    oracle
+        .submit_feed(build(newswire("newswire-2"), "fine_issued", &newswire_2))
+        .unwrap();
+
+    // Unsigned first-party feed.
+    let unsigned = FeedBuilder::new(surface, first_party.clone())
+        .value(serde_json::json!("no_action"))
+        .build_with_signer(|_| (vec![], vec![]));
+    let err = oracle.submit_feed(unsigned).unwrap_err();
+    assert_eq!(
+        err.downcast_ref::<FeedRejection>().unwrap().reason(),
+        "unsigned"
+    );
+
+    // First-party feed signed with a key nobody registered.
+    let forged = build(first_party.clone(), "no_action", &OracleSigner::new());
+    let err = oracle.submit_feed(forged).unwrap_err();
+    assert_eq!(
+        err.downcast_ref::<FeedRejection>().unwrap().reason(),
+        "key_not_registered"
+    );
+
+    // A registered newswire key cannot sign for the adjudicator.
+    let wrong_source = build(first_party.clone(), "no_action", &newswire_1);
+    assert!(oracle.submit_feed(wrong_source).is_err());
+
+    let result = oracle.aggregate(surface);
+    assert_ne!(
+        result.aggregation_method,
+        AggregationMethod::FirstPartyOverride
+    );
+    assert_eq!(
+        result.consensus_value,
+        Some(serde_json::json!("fine_issued"))
+    );
+    assert_eq!(oracle.rejections().total(), 3);
+
+    // The registered adjudicator does override.
+    oracle
+        .submit_feed(build(first_party, "settlement_reached", &adjudicator))
+        .unwrap();
+    let result = oracle.aggregate(surface);
+    assert_eq!(
+        result.aggregation_method,
+        AggregationMethod::FirstPartyOverride
+    );
+    assert_eq!(
+        result.consensus_value,
+        Some(serde_json::json!("settlement_reached"))
+    );
+}
+
 #[cfg(test)]
 mod reliability_tests {
     use super::*;
@@ -510,7 +638,7 @@ mod reliability_tests {
             .confidence(0.9)
             .build_with_signer(|data| signer.sign(data));
 
-            aggregator.add_feed(feed);
+            aggregator.add_feed(verify_with(feed, &signer));
         }
 
         // Update reliability with correct resolution

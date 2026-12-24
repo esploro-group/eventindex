@@ -262,7 +262,32 @@ impl ModuleRegistry {
         config: std::sync::Arc<crate::config::Config>,
         key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        Ok(SharedModuleAdapter::boxed(oracle::Oracle::new()))
+        let mut publishers = oracle::PublisherRegistry::new();
+        if let Some(oracle_config) = config.modules.oracle.as_ref() {
+            for (source_id, source) in &oracle_config.feed_sources {
+                let role = if source.first_party_adjudicator {
+                    oracle::PublisherRole::FirstPartyAdjudicator
+                } else {
+                    oracle::PublisherRole::Standard
+                };
+                for key in &source.publisher_keys {
+                    publishers
+                        .register_hex(source_id.clone(), key, role)
+                        .map_err(|e| {
+                            anyhow::anyhow!(
+                                "modules.oracle.feed_sources.{source_id}.publisher_keys: {e}"
+                            )
+                        })?;
+                }
+            }
+        }
+        let oracle_config = oracle::OracleConfig {
+            publishers,
+            ..Default::default()
+        };
+        Ok(SharedModuleAdapter::boxed(oracle::Oracle::with_config(
+            oracle_config,
+        )))
     }
 
     #[cfg(feature = "data-engine")]

@@ -1,4 +1,5 @@
 use crate::feeds::*;
+use crate::publishers::{PublisherRole, VerifiedFeed};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::HashMap;
 
@@ -32,8 +33,8 @@ impl Default for AggregatorConfig {
 /// Feed aggregator for combining multiple oracle sources
 pub struct FeedAggregator {
     config: AggregatorConfig,
-    /// Feeds indexed by surface ID
-    feeds_by_surface: HashMap<String, Vec<OracleFeed>>,
+    /// Verified feeds indexed by surface ID
+    feeds_by_surface: HashMap<String, Vec<VerifiedFeed>>,
     /// Source reliability scores
     source_scores: HashMap<String, ReliabilityScore>,
 }
@@ -126,9 +127,12 @@ impl FeedAggregator {
         }
     }
 
-    /// Add a feed to the aggregator
-    pub fn add_feed(&mut self, feed: OracleFeed) {
-        let source_id = feed.source.primary_id();
+    /// Add a feed to the aggregator.
+    ///
+    /// Only feeds checked by [`crate::PublisherRegistry::verify`] are
+    /// accepted, so an unsigned or self-signed feed can never count.
+    pub fn add_feed(&mut self, feed: VerifiedFeed) {
+        let source_id = feed.feed().source.primary_id();
 
         // Initialize source score if needed
         if !self.source_scores.contains_key(&source_id) {
@@ -138,7 +142,7 @@ impl FeedAggregator {
 
         // Add to surface feeds
         self.feeds_by_surface
-            .entry(feed.surface_id.clone())
+            .entry(feed.feed().surface_id.clone())
             .or_default()
             .push(feed);
     }
@@ -147,7 +151,7 @@ impl FeedAggregator {
     pub fn get_feeds(&self, surface_id: &str) -> Vec<&OracleFeed> {
         self.feeds_by_surface
             .get(surface_id)
-            .map(|feeds| feeds.iter().collect())
+            .map(|feeds| feeds.iter().map(VerifiedFeed::feed).collect())
             .unwrap_or_default()
     }
 
@@ -156,7 +160,7 @@ impl FeedAggregator {
         let cutoff = Utc::now() - Duration::seconds(self.config.max_feed_age_seconds);
 
         for feeds in self.feeds_by_surface.values_mut() {
-            feeds.retain(|f| f.timestamp > cutoff);
+            feeds.retain(|f| f.feed().timestamp > cutoff);
         }
 
         // Remove empty entries
@@ -184,10 +188,14 @@ impl FeedAggregator {
 
         // Filter by confidence and age
         let cutoff = Utc::now() - Duration::seconds(self.config.max_feed_age_seconds);
-        let valid_feeds: Vec<&OracleFeed> = feeds
+        let valid_verified: Vec<&VerifiedFeed> = feeds
             .iter()
-            .filter(|f| f.confidence >= self.config.min_confidence && f.timestamp > cutoff)
+            .filter(|f| {
+                let f = f.feed();
+                f.confidence >= self.config.min_confidence && f.timestamp > cutoff
+            })
             .collect();
+        let valid_feeds: Vec<&OracleFeed> = valid_verified.iter().map(|f| f.feed()).collect();
 
         if valid_feeds.is_empty() {
             return AggregationResult {
@@ -203,8 +211,13 @@ impl FeedAggregator {
             };
         }
 
-        // Check for first-party override
-        if let Some(first_party) = valid_feeds.iter().find(|f| f.is_first_party()) {
+        // Check for first-party override: only a feed signed by a key
+        // registered as a first-party adjudicator may settle on its own.
+        if let Some(first_party) = valid_verified
+            .iter()
+            .find(|f| f.role() == PublisherRole::FirstPartyAdjudicator && f.feed().is_first_party())
+            .map(|f| f.feed())
+        {
             return AggregationResult {
                 surface_id: surface_id.to_string(),
                 consensus_value: Some(first_party.value.clone()),
@@ -360,7 +373,7 @@ impl FeedAggregator {
         if let Some(feeds) = self.feeds_by_surface.get(surface_id) {
             let final_str = serde_json::to_string(final_value).unwrap_or_default();
 
-            for feed in feeds {
+            for feed in feeds.iter().map(VerifiedFeed::feed) {
                 let source_id = feed.source.primary_id();
                 let feed_str = serde_json::to_string(&feed.value).unwrap_or_default();
                 let accurate = feed_str == final_str;
@@ -411,13 +424,35 @@ impl FeedAggregator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::publishers::PublisherRegistry;
+    use crate::signing::OracleSigner;
+
+    /// Sign a feed with a fresh key, register that key for the feed's
+    /// source (as a first-party adjudicator for first-party feeds), and
+    /// verify it.
+    fn sign_and_verify(builder: FeedBuilder) -> VerifiedFeed {
+        let signer = OracleSigner::new();
+        let feed = builder.build_with_signer(signer.as_signer());
+        let role = if feed.is_first_party() {
+            PublisherRole::FirstPartyAdjudicator
+        } else {
+            PublisherRole::Standard
+        };
+        let mut registry = PublisherRegistry::new();
+        registry
+            .register(feed.source.primary_id(), signer.public_key(), role)
+            .unwrap();
+        registry
+            .verify(feed)
+            .expect("feed signed by a registered key")
+    }
 
     fn create_test_feed(
         surface_id: &str,
         value: serde_json::Value,
         confidence: f64,
         first_party: bool,
-    ) -> OracleFeed {
+    ) -> VerifiedFeed {
         let source = if first_party {
             FeedSource::FirstParty {
                 adjudicator_id: "adj-1".to_string(),
@@ -431,10 +466,11 @@ mod tests {
             }
         };
 
-        FeedBuilder::new(surface_id, source)
-            .value(value)
-            .confidence(confidence)
-            .build_with_signer(|_| (vec![], vec![]))
+        sign_and_verify(
+            FeedBuilder::new(surface_id, source)
+                .value(value)
+                .confidence(confidence),
+        )
     }
 
     #[test]
@@ -525,29 +561,31 @@ mod tests {
         let mut aggregator = FeedAggregator::new(AggregatorConfig::default());
 
         // Add numeric feeds with different confidences
-        let feed1 = FeedBuilder::new(
-            "SURFACE-1",
-            FeedSource::Newswire {
-                provider: "p1".to_string(),
-                article_id: None,
-                url: None,
-            },
-        )
-        .resolution(ResolutionValue::Numeric(100.0))
-        .confidence(0.9)
-        .build_with_signer(|_| (vec![], vec![]));
+        let feed1 = sign_and_verify(
+            FeedBuilder::new(
+                "SURFACE-1",
+                FeedSource::Newswire {
+                    provider: "p1".to_string(),
+                    article_id: None,
+                    url: None,
+                },
+            )
+            .resolution(ResolutionValue::Numeric(100.0))
+            .confidence(0.9),
+        );
 
-        let feed2 = FeedBuilder::new(
-            "SURFACE-1",
-            FeedSource::Newswire {
-                provider: "p2".to_string(),
-                article_id: None,
-                url: None,
-            },
-        )
-        .resolution(ResolutionValue::Numeric(102.0))
-        .confidence(0.8)
-        .build_with_signer(|_| (vec![], vec![]));
+        let feed2 = sign_and_verify(
+            FeedBuilder::new(
+                "SURFACE-1",
+                FeedSource::Newswire {
+                    provider: "p2".to_string(),
+                    article_id: None,
+                    url: None,
+                },
+            )
+            .resolution(ResolutionValue::Numeric(102.0))
+            .confidence(0.8),
+        );
 
         aggregator.add_feed(feed1);
         aggregator.add_feed(feed2);

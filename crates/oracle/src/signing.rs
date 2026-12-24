@@ -101,7 +101,12 @@ impl std::fmt::Debug for OracleSigner {
     }
 }
 
-/// Verify a feed's signature
+/// Check that a feed's signature matches the key carried in the feed.
+///
+/// This is an integrity check only. It does not say who published the feed:
+/// anyone can generate a key pair and sign a feed that names any source. To
+/// decide whether a feed is trusted, use [`crate::PublisherRegistry::verify`],
+/// which checks the signer against the keys registered for the feed's source.
 pub fn verify_feed_signature(feed: &OracleFeed) -> Result<bool> {
     if feed.signer_key.len() != PUBLIC_KEY_LENGTH {
         return Ok(false);
@@ -164,7 +169,13 @@ pub fn verify_signature(data: &[u8], signature: &[u8], public_key: &[u8]) -> Res
     }
 }
 
-/// Complete feed verification including signature, timestamp, and source
+/// Feed verification including signature, timestamp, confidence and,
+/// when `allowed_keys` is given, the signer allow-list.
+///
+/// With `allowed_keys = None` the source check passes for any signer, so the
+/// result says nothing about trust. [`crate::PublisherRegistry::verify`]
+/// calls this with the keys registered for the feed's source and is what
+/// [`crate::Oracle::submit_feed`] uses.
 pub fn verify_feed(feed: &OracleFeed, allowed_keys: Option<&[Vec<u8>]>) -> FeedVerification {
     let mut verification = FeedVerification::new(feed.feed_id.clone());
 

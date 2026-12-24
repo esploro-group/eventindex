@@ -9,14 +9,11 @@ use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criteri
 use oracle::aggregator::{AggregatorConfig, FeedAggregator};
 use oracle::dispute::{DisputeProcess, DisputeWindows};
 use oracle::feeds::{FeedBuilder, FeedSource};
+use oracle::publishers::{PublisherRegistry, PublisherRole, VerifiedFeed};
 use oracle::signing::OracleSigner;
 
-fn create_test_feed(
-    surface_id: &str,
-    i: usize,
-    signer: &OracleSigner,
-) -> oracle::feeds::OracleFeed {
-    FeedBuilder::new(
+fn create_test_feed(surface_id: &str, i: usize, signer: &OracleSigner) -> VerifiedFeed {
+    let feed = FeedBuilder::new(
         surface_id,
         FeedSource::Newswire {
             provider: format!("provider-{}", i),
@@ -26,7 +23,17 @@ fn create_test_feed(
     )
     .value(serde_json::json!(i.is_multiple_of(2)))
     .confidence(0.8 + (i % 20) as f64 * 0.01)
-    .build_with_signer(|data| signer.sign(data))
+    .build_with_signer(|data| signer.sign(data));
+
+    let mut registry = PublisherRegistry::new();
+    registry
+        .register(
+            feed.source.primary_id(),
+            signer.public_key(),
+            PublisherRole::Standard,
+        )
+        .unwrap();
+    registry.verify(feed).expect("registered publisher")
 }
 
 fn bench_feed_aggregation(c: &mut Criterion) {
