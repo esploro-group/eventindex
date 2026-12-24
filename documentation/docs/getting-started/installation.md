@@ -106,7 +106,7 @@ Expected response:
 }
 ```
 
-`uptime_seconds` is not tracked yet and is always `0`.
+`uptime_seconds` is the number of whole seconds since the server started.
 
 ## Next Steps
 

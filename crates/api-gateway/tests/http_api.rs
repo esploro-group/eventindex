@@ -30,6 +30,13 @@ async fn health_and_portfolio_endpoints() {
     assert_eq!(s, 200);
     assert_eq!(health["status"], "healthy");
 
+    // Uptime counts whole seconds since the state was created (#5).
+    let first = health["uptime_seconds"].as_u64().unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let (_, health) = get(&base, "/health").await;
+    let second = health["uptime_seconds"].as_u64().unwrap();
+    assert!(second >= first.max(1), "{first} -> {second}");
+
     let (s, hedgers) = get(&base, "/api/v1/hedgers").await;
     assert_eq!(s, 200);
     assert_eq!(hedgers["data"][0], "HEDGE-PHARMA-001");

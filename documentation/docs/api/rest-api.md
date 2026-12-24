@@ -48,7 +48,7 @@ GET /health
 { "status": "healthy", "version": "0.1.0", "uptime_seconds": 0 }
 ```
 
-Not wrapped in the envelope. `uptime_seconds` is not tracked yet and is always `0`.
+Not wrapped in the envelope. `uptime_seconds` is the number of whole seconds since the server started.
 
 ## Portfolio
 

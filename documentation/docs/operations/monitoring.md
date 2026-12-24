@@ -16,12 +16,12 @@ curl -s localhost:8080/health
 ```
 
 ```json
-{"status":"healthy","version":"0.1.0","uptime_seconds":0}
+{"status":"healthy","version":"0.1.0","uptime_seconds":42}
 ```
 
 The handler always returns `healthy` while the process is serving requests;
-`uptime_seconds` is not tracked yet and is always `0`. The `runtime` container
-image uses this endpoint for its Docker `HEALTHCHECK`.
+`uptime_seconds` is the number of whole seconds since the server started. The
+`runtime` container image uses this endpoint for its Docker `HEALTHCHECK`.
 
 The `eventindex` orchestrator has no HTTP endpoint. It calls each loaded
 module's health check every `[system].health_check_interval_secs` seconds. Healthy

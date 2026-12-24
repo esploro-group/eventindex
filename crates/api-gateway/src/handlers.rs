@@ -16,6 +16,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::time::Instant;
 use uuid::Uuid;
 
 use crate::portfolio::PortfolioService;
@@ -24,12 +25,18 @@ use crate::types::*;
 /// Application state shared across handlers
 pub struct AppState {
     pub portfolio_service: PortfolioService,
+    started_at: Instant,
 }
 
 impl AppState {
     pub fn new() -> Self {
+        Self::with_portfolio(PortfolioService::with_sample_data())
+    }
+
+    pub fn with_portfolio(portfolio_service: PortfolioService) -> Self {
         Self {
-            portfolio_service: PortfolioService::with_sample_data(),
+            portfolio_service,
+            started_at: Instant::now(),
         }
     }
 }
@@ -101,11 +108,11 @@ pub struct HealthResponse {
 }
 
 /// Health check endpoint
-pub async fn health_check() -> Json<HealthResponse> {
+pub async fn health_check(State(state): State<Arc<AppState>>) -> Json<HealthResponse> {
     Json(HealthResponse {
         status: "healthy".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
-        uptime_seconds: 0, // Would track actual uptime
+        uptime_seconds: state.started_at.elapsed().as_secs(),
     })
 }
 
