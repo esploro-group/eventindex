@@ -540,7 +540,7 @@ impl PortfolioService {
             reduction_by_surface.insert(p.surface_id.as_str(), reduction);
         }
 
-        let crr = (total_expected > 0.0).then(|| reduction_amount / total_expected * 100.0);
+        let crr = (total_expected > 0.0).then_some(reduction_amount / total_expected * 100.0);
 
         let hedged_vs_unhedged = HedgeComparison {
             unhedged_exposure: total_expected,
