@@ -16,6 +16,7 @@ eventindex-shared = { path = "../shared" }
 eqc = { path = "../eqc" }
 market-engine = { path = "../market-engine" }
 analytics = { path = "../analytics" }
+compliance-router = { path = "../compliance-router" }
 
 # Core async runtime
 tokio.workspace = true

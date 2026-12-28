@@ -190,9 +190,9 @@ async fn the_api_lists_the_events_with_their_dates() {
     for _ in 0..2 {
         let calendar = EventCalendar::load(&example("events.csv")).unwrap();
         let app = create_combined_router(
-            Arc::new(AppState {
-                portfolio_service: PortfolioService::with_events(calendar),
-            }),
+            Arc::new(AppState::with_portfolio(PortfolioService::with_events(
+                calendar,
+            ))),
             Arc::new(AnalyticsState::with_sample_data()),
         );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

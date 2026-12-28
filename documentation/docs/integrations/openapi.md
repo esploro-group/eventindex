@@ -18,5 +18,7 @@ Behaviour worth knowing:
 
 - Responses use a `{ "success", "data" | "error", "timestamp" }` envelope.
 - Handler errors currently return HTTP 404 regardless of cause.
-- `POST /api/v1/portfolio/{hedger_id}/orders` returns `202 Accepted` with an
-  order id but does not route the order anywhere.
+- `POST /api/v1/portfolio/{hedger_id}/orders` runs the compliance router's
+  pre-trade check: `202 Accepted` with an order id and the check's result if
+  it passes, `422` with the violations if it does not, `404` for an unknown
+  hedger or surface. It does not route the order anywhere.

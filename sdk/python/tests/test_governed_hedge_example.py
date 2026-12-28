@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from eventindex_client import EventIndexError
 from eventindex_client.models import MarketSnapshot, OrderAck
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -71,6 +72,14 @@ class _FakeClient:
             average_price=price,
             message=None,
             timestamp=None,
+        )
+
+
+class _RejectingClient(_FakeClient):
+    def submit_order(self, *args: Any, **kwargs: Any) -> OrderAck:
+        super().submit_order(*args, **kwargs)
+        raise EventIndexError(
+            "Order rejected by compliance: Position limit exceeded", status=422
         )
 
 
@@ -144,6 +153,25 @@ def test_allow_submits_limit_order_once():
     assert headers.get("X-Actor-Id") == "llm:treasury-bot"
     assert body["tool_name"] == "eventindex.submit_order"
     assert body["tool_input"]["notional_usd"] == 64.0
+
+
+def test_allow_but_rejected_by_api_fails_closed(capsys):
+    mod = _load_example()
+    client = _RejectingClient()
+    with _StubGate(200, {"decision": "allow", "audit_id": "aud-1"}) as gate:
+        code, ack = mod.submit_governed_order(
+            client,
+            gate.url,
+            hedger_id="HEDGE-PHARMA-001",
+            surface_id="FDA-APPROVAL-XYZ",
+            side="Buy",
+            quantity=100,
+            price=0.64,
+        )
+    assert code == 1
+    assert ack is None
+    assert len(client.submitted) == 1
+    assert "Position limit exceeded" in capsys.readouterr().err
 
 
 def test_allow_market_order_uses_last_price_from_get_market():

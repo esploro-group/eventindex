@@ -25,7 +25,7 @@ pub use analytics_handlers::AnalyticsState;
 pub use auth::{AuthInfo, PermissionRequirement, SessionStore};
 pub use events::{EventCalendar, EventsError, ScheduledEvent};
 pub use handlers::AppState;
-pub use portfolio::PortfolioService;
+pub use portfolio::{HedgerProfile, PortfolioService};
 pub use router::{create_analytics_router, create_combined_router, create_router, ServerConfig};
 pub use types::*;
 

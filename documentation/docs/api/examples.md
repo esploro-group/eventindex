@@ -39,27 +39,30 @@ curl -s localhost:8080/api/v1/portfolio/$H/timeline
 curl -s localhost:8080/api/v1/surfaces/FDA-APPROVAL-XYZ/market
 ```
 
-### Order ticket (acknowledged, not routed)
+### Order ticket (compliance-checked, acknowledged, not routed)
 
 ```bash
 curl -s -X POST localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/orders \
   -H 'Content-Type: application/json' \
   -d '{
-        "surface_id": "FDA-APPROVAL-XYZ",
+        "surface_id": "CPI-PRINT-Q1",
         "side": "Buy",
         "order_type": "Limit",
         "quantity": 1000,
-        "price": 0.62,
+        "price": 0.57,
         "time_in_force": "GTC",
         "routing": {"SpecificVenue": {"venue_id": "sim-venue"}}
       }'
 ```
 
-Returns `202 Accepted` with an `order_id`. Cancelling takes any UUID:
+Returns `202 Accepted` with an `order_id` and the compliance check's result.
+The same ticket on `FDA-APPROVAL-XYZ` returns `422`: the demo hedger already
+holds the position limit there. Cancel with the `order_id` you got back; an id
+the server did not accept returns `404`:
 
 ```bash
 curl -s -X DELETE \
-  localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/orders/4f1c3b9e-2d0a-4c55-9f0e-0a7d8b3c1e21
+  localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/orders/<order_id>
 ```
 
 ### Analytics

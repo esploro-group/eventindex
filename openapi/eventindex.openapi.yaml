@@ -197,7 +197,14 @@ paths:
     post:
       tags: [orders]
       operationId: submitOrder
-      summary: Submit an order ticket (acknowledged, not routed)
+      summary: Submit an order ticket (compliance-checked, acknowledged, not routed)
+      description: >-
+        Runs the compliance router's pre-trade check (the same check as the MCP
+        tool check_order_compliance) with the hedger's tier, jurisdiction,
+        roles and retail status from the server's hedger record and the
+        hedger's current position on the surface. An order that passes is
+        stored and acknowledged; one that does not is rejected with 422 and
+        not stored. Nothing is routed to a venue.
       requestBody:
         required: true
         content:
@@ -205,7 +212,7 @@ paths:
             schema: { $ref: "#/components/schemas/OrderRequest" }
       responses:
         "202":
-          description: Order accepted
+          description: Order passed the pre-trade check and was accepted
           content:
             application/json:
               schema:
@@ -213,10 +220,23 @@ paths:
                   - $ref: "#/components/schemas/Envelope"
                   - properties:
                       data: { $ref: "#/components/schemas/OrderResponse" }
+        "404":
+          description: Unknown hedger (`Portfolio not found`) or surface (`Surface not found`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: >-
+            The pre-trade check did not clear the order (a violation, or an
+            attestation the endpoint cannot take). The order is not stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderRejection" }
     get:
       tags: [orders]
       operationId: getOrderHistory
-      summary: Order history (sample rows in the reference server)
+      summary: Orders accepted for the hedger, newest first
+      description: Orders rejected by the pre-trade check are not stored and never listed.
       parameters:
         - { name: surface_id, in: query, schema: { type: string } }
         - { name: status, in: query, schema: { type: string } }
@@ -232,7 +252,8 @@ paths:
                   - properties:
                       data:
                         type: array
-                        items: { type: object, additionalProperties: true }
+                        items: { $ref: "#/components/schemas/OrderHistoryItem" }
+        "404": { $ref: "#/components/responses/Error" }
 
   /api/v1/portfolio/{hedger_id}/orders/{order_id}:
     parameters:
@@ -244,7 +265,7 @@ paths:
       summary: Cancel an order
       responses:
         "200":
-          description: Cancellation acknowledged
+          description: Order cancelled (or already cancelled)
           content:
             application/json:
               schema:
@@ -252,6 +273,11 @@ paths:
                   - $ref: "#/components/schemas/Envelope"
                   - properties:
                       data: { $ref: "#/components/schemas/OrderResponse" }
+        "404":
+          description: No order with this id was accepted for this hedger (`Order not found`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/v1/surfaces:
     get:
@@ -726,3 +752,74 @@ components:
         average_price: { type: [number, "null"] }
         message: { type: [string, "null"] }
         timestamp: { type: string, format: date-time }
+        compliance:
+          description: Pre-trade result for a submitted order; absent on cancellations.
+          allOf: [{ $ref: "#/components/schemas/ComplianceResult" }]
+
+    OrderHistoryItem:
+      type: object
+      properties:
+        order_id: { type: string, format: uuid }
+        surface_id: { type: string }
+        side: { type: string, enum: [Buy, Sell] }
+        quantity: { type: integer }
+        price: { type: [number, "null"] }
+        status: { type: string, enum: [Accepted, Filled, PartiallyFilled, Rejected, Cancelled] }
+        filled_quantity: { type: integer }
+        average_price: { type: [number, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    OrderRejection:
+      type: object
+      required: [success, error, compliance, timestamp]
+      properties:
+        success: { type: boolean, const: false }
+        error: { type: string, example: "Order rejected by compliance: Position limit exceeded" }
+        compliance: { $ref: "#/components/schemas/ComplianceResult" }
+        timestamp: { type: string, format: date-time }
+
+    ComplianceResult:
+      type: object
+      required: [approved, decision, violations, warnings, required_attestations, checked_at, policy_version]
+      properties:
+        approved: { type: boolean }
+        decision:
+          oneOf:
+            - { type: string, enum: [Approved, RequiresAttestation, PendingReview] }
+            - type: object
+              required: [Rejected]
+              properties:
+                Rejected:
+                  type: object
+                  required: [reason]
+                  properties:
+                    reason: { type: string }
+        violations:
+          type: array
+          items:
+            type: object
+            properties:
+              violation_type: { type: string, example: PositionLimitExceeded }
+              severity: { type: string, enum: [Info, Warning, Error, Critical] }
+              description: { type: string }
+              policy_node_id: { type: [string, "null"] }
+              details: { type: object, additionalProperties: { type: string } }
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              warning_type: { type: string }
+              message: { type: string }
+              details: { type: object, additionalProperties: { type: string } }
+        required_attestations:
+          type: array
+          items:
+            type: object
+            properties:
+              attestation_type: { type: string, example: MNPI_ATTESTATION }
+              description: { type: string }
+              expires_at: { type: [string, "null"], format: date-time }
+        checked_at: { type: string, format: date-time }
+        policy_version: { type: integer }

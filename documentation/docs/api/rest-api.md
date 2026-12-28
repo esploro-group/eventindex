@@ -15,8 +15,9 @@ contract-tested against the axum router, so treat it as the source of truth.
     events of a [file](../getting-started/configuration.md#events-file) instead
     of the demo surfaces. It has no
     authentication (see [Authentication](authentication.md)) and is intended
-    for local or demo use. Order endpoints acknowledge requests but do not
-    route anything to a venue.
+    for local or demo use. Order endpoints run the compliance router's
+    pre-trade check and acknowledge orders that pass, but do not route
+    anything to a venue.
 
 ## Conventions
 
@@ -28,7 +29,8 @@ Every endpoint except `/health` wraps its payload in an envelope:
 
 Errors use the same envelope with `success: false` and an `error` string.
 Handler-level errors (unknown hedger or surface, no price data, invalid analytics input) currently
-return **HTTP 404** regardless of cause:
+return **HTTP 404** regardless of cause, except an order the compliance check
+rejects, which returns **422** (see [Orders](#orders)):
 
 ```json
 { "success": false, "error": "Portfolio not found", "timestamp": "2026-01-01T00:00:00Z" }
@@ -137,9 +139,9 @@ See the OpenAPI spec for the full `SurfacePosition`, `CRRDashboard`,
 
 | Method | Path | Behaviour |
 |---|---|---|
-| `POST` | `/api/v1/portfolio/{hedger_id}/orders` | Returns `202 Accepted` with a new `order_id`. The order is not validated against the book, not checked for compliance and not routed. |
-| `GET` | `/api/v1/portfolio/{hedger_id}/orders` | Returns generated sample rows (at most 5). Query: `surface_id`, `status`, `limit`. |
-| `DELETE` | `/api/v1/portfolio/{hedger_id}/orders/{order_id}` | Returns a `Cancelled` acknowledgement for any UUID. |
+| `POST` | `/api/v1/portfolio/{hedger_id}/orders` | Runs the pre-trade compliance check. `202 Accepted` with a new `order_id` and the check's result if it passes; `422` if it does not; `404` for an unknown hedger or surface. Accepted orders are stored in memory; none is routed or filled. |
+| `GET` | `/api/v1/portfolio/{hedger_id}/orders` | The orders accepted for the hedger, newest first; `404` for an unknown hedger. Query: `surface_id`, `status` (e.g. `Accepted`, `Cancelled`), `limit` (default 20). |
+| `DELETE` | `/api/v1/portfolio/{hedger_id}/orders/{order_id}` | Cancels an order accepted for this hedger and returns it with status `Cancelled` (again if already cancelled). `404` (`Order not found`) for any other id. |
 
 ### Submit an order
 
@@ -150,11 +152,11 @@ Content-Type: application/json
 
 ```json
 {
-  "surface_id": "FDA-APPROVAL-XYZ",
+  "surface_id": "CPI-PRINT-Q1",
   "side": "Buy",
   "order_type": "Limit",
   "quantity": 1000,
-  "price": 0.62,
+  "price": 0.57,
   "time_in_force": "GTC",
   "routing": "InternalOnly"
 }
@@ -172,6 +174,24 @@ Content-Type: application/json
 
 Enum values are case-sensitive.
 
+The order goes through the same compliance router as the MCP tool
+`check_order_compliance` (see [MCP server](../integrations/mcp.md)):
+
+- **Hedger**: tier, jurisdiction, roles and retail status come from the
+  server's record for the hedger, since the request does not carry them. The
+  demo hedger is an approved, institutional, tier 1 US hedger whose orders are
+  placed by treasury (`HedgerProfile::default()`).
+- **Surface**: the taxonomy is the surface's category in lower case
+  (`regulatory`, `macro`, ...); listed surfaces count as EQC approved; the
+  surface's expected resolution is the event time for pre-event freezes.
+- **Order**: position limits are checked against the hedger's current net
+  position on the surface; notional is the quantity at the limit price, else
+  at the surface's last price, else at the full payout of 1 per contract. The
+  check runs at the time of the request.
+- The request has no attestation field, so an order that needs an MNPI
+  attestation (for example, from a covered role) is rejected with `422` and
+  decision `RequiresAttestation`.
+
 Response (`202 Accepted`):
 
 ```json
@@ -182,16 +202,55 @@ Response (`202 Accepted`):
     "status": "Accepted",
     "filled_quantity": 0,
     "average_price": null,
-    "message": "Order accepted for HEDGE-PHARMA-001 on FDA-APPROVAL-XYZ",
-    "timestamp": "..."
+    "message": "Order accepted for HEDGE-PHARMA-001 on CPI-PRINT-Q1",
+    "timestamp": "...",
+    "compliance": {
+      "approved": true,
+      "decision": "Approved",
+      "violations": [],
+      "warnings": [],
+      "required_attestations": [],
+      "checked_at": "...",
+      "policy_version": 1
+    }
   },
   "timestamp": "..."
 }
 ```
 
-For a real pre-trade compliance check, use the MCP tool
-`check_order_compliance` (see [MCP server](../integrations/mcp.md)) or the
-`compliance_router::ComplianceChecker` API directly.
+An order the check does not clear is not stored and does not appear in the
+order history. Response (`422 Unprocessable Entity`), here for a buy of 100
+`FDA-APPROVAL-XYZ` when the demo hedger already holds the 10,000-contract US
+limit:
+
+```json
+{
+  "success": false,
+  "error": "Order rejected by compliance: Position limit exceeded",
+  "compliance": {
+    "approved": false,
+    "decision": { "Rejected": { "reason": "Position limit exceeded" } },
+    "violations": [
+      {
+        "violation_type": "PositionLimitExceeded",
+        "severity": "Error",
+        "description": "Resulting position 10100 exceeds the absolute position limit of 10000",
+        "policy_node_id": null,
+        "details": { "current_position": "10000", "order_quantity": "100", "max_position": "10000" }
+      }
+    ],
+    "warnings": [],
+    "required_attestations": [],
+    "checked_at": "...",
+    "policy_version": 1
+  },
+  "timestamp": "..."
+}
+```
+
+To check an order without submitting it, or with an attestation, use
+`check_order_compliance` or the `compliance_router::ComplianceChecker` API
+directly.
 
 ## Surfaces
 

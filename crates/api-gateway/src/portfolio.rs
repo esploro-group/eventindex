@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::events::EventCalendar;
 use crate::types::*;
+use eventindex_shared::{ComplianceStatus, HedgerTier};
 
 /// What one surface contract pays if its event resolves YES, in the same
 /// currency unit as [`UnhedgedExposure::estimated_impact`]. Prices are quoted
@@ -64,12 +65,42 @@ pub struct PortfolioService {
     calendar: Option<EventCalendar>,
 }
 
+/// What the compliance router needs to know about a hedger. `OrderRequest`
+/// does not carry these, so pre-trade checks on the REST order endpoint take
+/// them from here.
+#[derive(Debug, Clone)]
+pub struct HedgerProfile {
+    pub tier: HedgerTier,
+    /// ISO 3166-1 alpha-2 code, e.g. "US" or "GB".
+    pub jurisdiction: String,
+    pub is_retail: bool,
+    /// Roles of the people who place orders for this hedger, lower case.
+    /// Covered roles (see `MNPIConfig::covered_roles`) need an MNPI attestation.
+    pub roles: Vec<String>,
+    pub compliance_status: ComplianceStatus,
+}
+
+impl Default for HedgerProfile {
+    /// An approved, institutional, tier 1 (bona fide) US hedger whose orders
+    /// are placed by treasury: the profile of the demo hedger.
+    fn default() -> Self {
+        Self {
+            tier: HedgerTier::Tier1,
+            jurisdiction: "US".to_string(),
+            is_retail: false,
+            roles: vec!["treasury".to_string()],
+            compliance_status: ComplianceStatus::Approved,
+        }
+    }
+}
+
 /// Internal portfolio state
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
 struct PortfolioState {
     hedger_id: String,
     name: String,
+    profile: HedgerProfile,
     positions: HashMap<String, PositionState>,
     unhedged_exposures: Vec<UnhedgedExposure>,
     routing_controls: RoutingControls,
@@ -290,6 +321,7 @@ impl PortfolioService {
             PortfolioState {
                 hedger_id: hedger_id.to_string(),
                 name: name.to_string(),
+                profile: HedgerProfile::default(),
                 positions: HashMap::new(),
                 unhedged_exposures: Vec::new(),
                 routing_controls: RoutingControls {
@@ -508,7 +540,7 @@ impl PortfolioService {
             reduction_by_surface.insert(p.surface_id.as_str(), reduction);
         }
 
-        let crr = (total_expected > 0.0).then(|| reduction_amount / total_expected * 100.0);
+        let crr = (total_expected > 0.0).then_some(reduction_amount / total_expected * 100.0);
 
         let hedged_vs_unhedged = HedgeComparison {
             unhedged_exposure: total_expected,
@@ -568,6 +600,42 @@ impl PortfolioService {
             // No CRR history is recorded yet; never generate one.
             crr_trend: Vec::new(),
         }
+    }
+
+    /// The compliance profile of a hedger, or `None` for an unknown hedger.
+    pub fn hedger_profile(&self, hedger_id: &str) -> Option<HedgerProfile> {
+        let portfolios = self.portfolios.read().unwrap();
+        portfolios.get(hedger_id).map(|p| p.profile.clone())
+    }
+
+    /// Replace a hedger's compliance profile. Returns `false` for an unknown hedger.
+    pub fn set_hedger_profile(&self, hedger_id: &str, profile: HedgerProfile) -> bool {
+        let mut portfolios = self.portfolios.write().unwrap();
+        match portfolios.get_mut(hedger_id) {
+            Some(portfolio) => {
+                portfolio.profile = profile;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// A hedger's net position (contracts, negative when short) on a surface;
+    /// 0 when it holds none. `None` for an unknown hedger.
+    pub fn net_position(&self, hedger_id: &str, surface_id: &str) -> Option<i64> {
+        let portfolios = self.portfolios.read().unwrap();
+        portfolios.get(hedger_id).map(|p| {
+            p.positions
+                .get(surface_id)
+                .map_or(0, |position| position.net_quantity)
+        })
+    }
+
+    /// The surface with this id, from the events file when one is loaded.
+    pub fn get_surface(&self, surface_id: &str) -> Option<SurfaceInfo> {
+        self.list_surfaces()
+            .into_iter()
+            .find(|s| s.surface_id == surface_id)
     }
 
     /// Get all hedger IDs
