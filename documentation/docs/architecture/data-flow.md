@@ -29,8 +29,11 @@ sequenceDiagram
   unhedged exposures) and `AnalyticsState::with_sample_data()` (simulated
   price history for two sample surfaces).
 - Nothing is persisted; restarting the process resets the data.
-- `POST .../orders` returns `202 Accepted` with a fresh `order_id` without
-  touching the portfolio, the market engine or the compliance router.
+- `POST .../orders` runs the compliance router's pre-trade check against the
+  hedger's record and current position. An order that passes is kept in an
+  in-memory order list and acknowledged with `202 Accepted`; one that fails
+  gets `422` and is not kept. Neither touches the positions or the market
+  engine.
 
 ## MCP server (`eventindex-mcp`)
 

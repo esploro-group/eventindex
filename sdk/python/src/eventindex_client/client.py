@@ -160,7 +160,12 @@ class EventIndexClient:
     ) -> OrderAck:
         """Submit an order ticket. A limit order is sent when `price` is given.
 
-        The reference server acknowledges orders but does not route them to a venue.
+        The reference server runs the compliance router's pre-trade check and
+        acknowledges orders that pass, but does not route them to a venue. An
+        unknown hedger or surface raises `EventIndexError` with status 404; an
+        order the check rejects raises it with status 422, and the check's
+        result is in `body["compliance"]`. On success the result is in
+        `OrderAck.raw["compliance"]`.
         """
         body = {
             "surface_id": surface_id,

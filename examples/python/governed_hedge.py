@@ -7,7 +7,8 @@
 
 Exit codes:
     0 - gate allowed the call and the order was submitted
-    1 - gate denied the call, was unreachable, or returned an invalid response (fail closed)
+    1 - gate denied the call, was unreachable, or returned an invalid response (fail closed),
+        or eventindex-api rejected the order (for example, its compliance check)
     2 - gate requires human approval (prints the request id and approve command)
 """
 
@@ -20,7 +21,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from eventindex_client import EventIndexClient
+from eventindex_client import EventIndexClient, EventIndexError
 from eventindex_client.models import OrderAck, OrderSide, TimeInForce
 
 DEFAULT_API_URL = "http://127.0.0.1:8080"
@@ -125,15 +126,19 @@ def submit_governed_order(
 
     decision = answer.get("decision")
     if decision == "allow":
-        ack = client.submit_order(
-            hedger_id,
-            surface_id,
-            side,
-            quantity,
-            price=price,
-            time_in_force=time_in_force,
-            routing=routing,
-        )
+        try:
+            ack = client.submit_order(
+                hedger_id,
+                surface_id,
+                side,
+                quantity,
+                price=price,
+                time_in_force=time_in_force,
+                routing=routing,
+            )
+        except EventIndexError as exc:
+            print(f"order rejected by eventindex-api: {exc}", file=sys.stderr)
+            return 1, None
         print(f"order submitted: {ack.order_id} ({ack.status})")
         return 0, ack
 

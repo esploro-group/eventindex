@@ -405,6 +405,10 @@ pub struct OrderResponse {
     pub average_price: Option<f64>,
     pub message: Option<String>,
     pub timestamp: DateTime<Utc>,
+    /// The compliance router's pre-trade result (warnings, required
+    /// attestations) for a submitted order; absent on cancellations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compliance: Option<compliance_router::ComplianceResult>,
 }
 
 /// Order response status

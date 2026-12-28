@@ -6,7 +6,8 @@
 //! curl -s localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/summary
 //! ```
 //!
-//! Order endpoints acknowledge requests but do not route to any venue.
+//! Order endpoints run the compliance router's pre-trade check and acknowledge
+//! orders that pass, but do not route anything to a venue.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -52,9 +53,7 @@ async fn main() -> anyhow::Result<()> {
                 path.display(),
                 calendar.sha256()
             );
-            AppState {
-                portfolio_service: PortfolioService::with_events(calendar),
-            }
+            AppState::with_portfolio(PortfolioService::with_events(calendar))
         }
         None => AppState::new(),
     };

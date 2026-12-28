@@ -47,10 +47,32 @@ def test_portfolio(client):
 
 
 def test_order_ack_and_cancel(client):
-    ack = client.submit_order(HEDGER, "FDA-APPROVAL-XYZ", "Buy", 100, price=0.64)
+    ack = client.submit_order(HEDGER, "CPI-PRINT-Q1", "Buy", 100, price=0.57)
     assert ack.status == "Accepted"
+    assert ack.raw["compliance"]["approved"] is True
     cancelled = client.cancel_order(HEDGER, ack.order_id)
     assert cancelled.status == "Cancelled"
+
+
+def test_order_rejected_by_compliance(client):
+    # The demo hedger already holds the US position limit on FDA-APPROVAL-XYZ.
+    with pytest.raises(EventIndexError) as e:
+        client.submit_order(HEDGER, "FDA-APPROVAL-XYZ", "Buy", 100, price=0.64)
+    assert e.value.status == 422
+    violations = e.value.body["compliance"]["violations"]
+    assert violations[0]["violation_type"] == "PositionLimitExceeded"
+
+
+def test_order_unknown_hedger_surface_and_order(client):
+    with pytest.raises(EventIndexError) as e:
+        client.submit_order("NOPE", "CPI-PRINT-Q1", "Buy", 1)
+    assert e.value.status == 404
+    with pytest.raises(EventIndexError) as e:
+        client.submit_order(HEDGER, "NOPE", "Buy", 1)
+    assert e.value.status == 404
+    with pytest.raises(EventIndexError) as e:
+        client.cancel_order(HEDGER, "00000000-0000-4000-8000-000000000000")
+    assert e.value.status == 404
 
 
 def test_not_found_raises(client):

@@ -62,8 +62,17 @@ The full route list is in `openapi/eventindex.openapi.yaml`.
 ## Orders do not appear anywhere
 
 Expected. `POST /api/v1/portfolio/{hedger_id}/orders` returns `202 Accepted`
-with an order id, but the reference server does not route orders to any
-venue, and the order history endpoint returns sample rows.
+with an order id when the compliance check passes, but the reference server
+does not route orders to any venue or fill them, so positions do not change.
+Accepted orders are listed by `GET .../orders` until the server restarts.
+
+## An order returns 422
+
+The compliance router rejected it. The `compliance` object in the response
+lists the violations, for example `PositionLimitExceeded` when the order
+would take the position past the limit (the demo hedger already holds the
+10,000-contract US limit on `FDA-APPROVAL-XYZ`). See
+[Orders](../api/rest-api.md#orders).
 
 ## `eventindex` (orchestrator) issues
 
