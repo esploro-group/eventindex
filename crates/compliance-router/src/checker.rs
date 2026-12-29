@@ -1389,6 +1389,24 @@ mod tests {
     }
 
     #[test]
+    fn default_policy_blocks_17_cfr_40_11_categories() {
+        // Regression for #29: terrorism and war were approved under the
+        // default policy (no config file).
+        let checker = ComplianceChecker::with_default_policy();
+        for taxonomy in ["terrorism", "War", "assassination", "gaming"] {
+            let mut context = create_test_context();
+            context.surface.taxonomy = taxonomy.to_string();
+            let result = checker.check(&context);
+            assert!(!result.approved, "{taxonomy} should be blocked");
+            assert_eq!(
+                result.violations[0].violation_type,
+                ViolationType::TaxonomyBlock,
+                "{taxonomy}"
+            );
+        }
+    }
+
+    #[test]
     fn test_retail_block() {
         let checker = ComplianceChecker::with_default_policy();
         let mut context = create_test_context();

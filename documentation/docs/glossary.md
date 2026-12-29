@@ -135,8 +135,9 @@ A market maker's net position, monitored against limits by `InventoryMonitor`.
 ### Taxonomy
 
 A surface's subject classification. Some taxonomies are blocked outright; the
-default policy blocks `sports`, `entertainment`, `gaming`, `elections` and
-`celebrity`.
+default policy blocks `terrorism`, `assassination`, `war` and `gaming`
+(17 CFR 40.11(a)(1)) and `sports`, `entertainment`, `elections` and
+`celebrity` (product policy).
 
 ### Jurisdiction rule
 

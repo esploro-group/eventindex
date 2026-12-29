@@ -36,7 +36,8 @@ matching_interval_ms = 100
 policy_refresh_interval_secs = 300
 wasm_module_timeout_ms = 1000
 max_wasm_memory_mb = 32
-# Added to the policy's default blocked set (sports, entertainment, gaming, elections, celebrity).
+# Added to the policy's default blocked set: terrorism, assassination, war, gaming
+# (17 CFR 40.11(a)(1)) and sports, entertainment, elections, celebrity (product policy).
 blocked_taxonomies = ["sports", "entertainment", "crime", "assassination", "mass-casualty", "lottery", "youth"]
 # Retail participation is blocked in these jurisdictions. ISO 3166-1 alpha-2
 # codes only (GB, not UK); EU expands to the EU member states in the policy.

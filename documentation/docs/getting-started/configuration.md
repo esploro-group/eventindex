@@ -182,8 +182,10 @@ Passed to the market-engine module when `--features market-engine` is enabled.
 | `blocked_taxonomies` | list of strings | seven entries (see example below) | yes |
 | `blocked_jurisdictions` | list of strings | `["GB", "EU", "CA", "AU", "SG"]` | yes |
 
-- **`blocked_taxonomies`** extends the policy's default blocked set (`sports`,
-  `entertainment`, `gaming`, `elections`, `celebrity`). Matching is
+- **`blocked_taxonomies`** extends the policy's default blocked set
+  (`terrorism`, `assassination`, `war`, `gaming` from 17 CFR 40.11(a)(1), plus
+  `sports`, `entertainment`, `elections`, `celebrity` as product policy; see
+  [Compliance](../features/compliance.md#default-policy)). Matching is
   case-insensitive. It cannot remove a default.
 - **`blocked_jurisdictions`** lists ISO 3166-1 alpha-2 codes in which retail
   participation is blocked; institutional hedgers remain allowed. Use `GB` for

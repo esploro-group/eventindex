@@ -15,8 +15,27 @@ the compliance router.
 
 `PolicyGraph::new()` builds the default policy.
 
-**Blocked taxonomies** (matched case-insensitively against a surface's
-taxonomy): `sports`, `entertainment`, `gaming`, `elections`, `celebrity`.
+**Blocked taxonomies** (matched exactly, case-insensitively, against a
+surface's taxonomy):
+
+| Taxonomy | Source |
+|----------|--------|
+| `terrorism` | [17 CFR 40.11(a)(1)](https://www.ecfr.gov/current/title-17/chapter-I/part-40/section-40.11) |
+| `assassination` | 17 CFR 40.11(a)(1) |
+| `war` | 17 CFR 40.11(a)(1) |
+| `gaming` | 17 CFR 40.11(a)(1) |
+| `sports` | Product policy, not required by 17 CFR 40.11(a)(1) |
+| `entertainment` | Product policy, not required by 17 CFR 40.11(a)(1) |
+| `elections` | Product policy, not required by 17 CFR 40.11(a)(1) |
+| `celebrity` | Product policy, not required by 17 CFR 40.11(a)(1) |
+
+The code lists these in `DEFAULT_BLOCKED_TAXONOMIES_CFTC_40_11` and
+`DEFAULT_BLOCKED_TAXONOMIES_PRODUCT`. 17 CFR 40.11(a)(1) also names activity
+that is unlawful under State or Federal law. Whether an event involves
+unlawful activity is a legal judgement about that event, not a subject tag,
+so it is not a default taxonomy: it is assessed in Event Qualification
+Committee review before a surface is approved. A deployment that tags such
+surfaces can block the tag through `blocked_taxonomies`.
 
 **Jurisdiction rules** (ISO 3166-1 alpha-2 codes):
 

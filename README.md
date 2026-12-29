@@ -275,8 +275,10 @@ EventIndex is built for **bona fide hedgers**: enterprises transferring
 timing and event risk that already sits in their budget. It is not a
 betting or prediction product, and the defaults enforce that:
 
-- **Forbidden surfaces.** Sports, entertainment, gaming, elections and
-  celebrity taxonomies are blocked in the default policy graph; deployments
+- **Forbidden surfaces.** The default policy graph blocks the terrorism,
+  assassination, war and gaming taxonomies named in
+  [17 CFR 40.11(a)(1)](https://www.ecfr.gov/current/title-17/chapter-I/part-40/section-40.11), and, as a product choice not required by that
+  rule, sports, entertainment, elections and celebrity; deployments
   can add more (for example crime, mass-casualty, lottery, youth) through
   `[modules.compliance_router].blocked_taxonomies`, and block retail
   participation per jurisdiction with `blocked_jurisdictions`.

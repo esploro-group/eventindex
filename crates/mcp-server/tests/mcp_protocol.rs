@@ -315,6 +315,36 @@ async fn restricted_parties_are_blocked_via_mcp_even_with_attestation() {
 }
 
 #[tokio::test]
+async fn default_policy_blocks_terrorism_and_war() {
+    // Regression for #29: with no config file these were approved.
+    let client = connect(EventIndexMcp::default()).await;
+    for taxonomy in ["terrorism", "war"] {
+        let r = call(
+            &client,
+            "check_order_compliance",
+            order(json!({"taxonomy": taxonomy})),
+        )
+        .await;
+        let r = structured(&r);
+        assert_eq!(r["approved"], json!(false), "{taxonomy}");
+        assert_eq!(
+            r["violations"][0]["violation_type"],
+            json!("TaxonomyBlock"),
+            "{taxonomy}"
+        );
+    }
+    let policy = call(&client, "get_compliance_policy", json!({})).await;
+    let blocked = structured(&policy)["blocked_taxonomies"]
+        .as_array()
+        .unwrap()
+        .clone();
+    for t in ["terrorism", "assassination", "war", "gaming", "sports"] {
+        assert!(blocked.contains(&json!(t)), "{t}");
+    }
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
 async fn config_blocked_taxonomies_extend_the_policy() {
     let client = connect(EventIndexMcp::new(policy_with_extra_blocks([
         "crime", "Lottery",

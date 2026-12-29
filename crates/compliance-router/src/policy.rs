@@ -16,6 +16,23 @@ pub const EU_MEMBER_STATES: &[&str] = &[
     "DE", "FR", "IT", "ES", "NL", "BE", "AT", "IE", "PT", "FI", "SE", "DK", "PL",
 ];
 
+/// Default blocked taxonomies taken from the categories named in
+/// 17 CFR 40.11(a)(1) (CFTC event contracts):
+/// <https://www.ecfr.gov/current/title-17/chapter-I/part-40/section-40.11>
+///
+/// The rule also names activity that is unlawful under State or Federal law.
+/// That is a legal judgement about a particular event, not a subject-matter
+/// tag, so it is not a default taxonomy here: it belongs in Event
+/// Qualification Committee review (`crates/eqc`). Deployments can still block
+/// a surface tag such as `unlawful` with `blocked_taxonomies` in config.
+pub const DEFAULT_BLOCKED_TAXONOMIES_CFTC_40_11: &[&str] =
+    &["terrorism", "assassination", "war", "gaming"];
+
+/// Additional default blocked taxonomies chosen as product policy. These are
+/// not required by 17 CFR 40.11(a)(1).
+pub const DEFAULT_BLOCKED_TAXONOMIES_PRODUCT: &[&str] =
+    &["sports", "entertainment", "elections", "celebrity"];
+
 /// Normalise and validate a configured jurisdiction code.
 ///
 /// Codes must be ISO 3166-1 alpha-2 (two ASCII letters, case-insensitive).
@@ -78,12 +95,16 @@ impl PolicyGraph {
             mnpi_config: MNPIConfig::default(),
         };
 
-        // Initialize default blocked taxonomies per CFTC guidance
-        graph.blocked_taxonomies.insert("sports".to_string());
-        graph.blocked_taxonomies.insert("entertainment".to_string());
-        graph.blocked_taxonomies.insert("gaming".to_string());
-        graph.blocked_taxonomies.insert("elections".to_string());
-        graph.blocked_taxonomies.insert("celebrity".to_string());
+        graph.blocked_taxonomies.extend(
+            DEFAULT_BLOCKED_TAXONOMIES_CFTC_40_11
+                .iter()
+                .map(|t| t.to_string()),
+        );
+        graph.blocked_taxonomies.extend(
+            DEFAULT_BLOCKED_TAXONOMIES_PRODUCT
+                .iter()
+                .map(|t| t.to_string()),
+        );
 
         // Initialize default jurisdiction rules
         graph.initialize_default_jurisdictions();
@@ -727,6 +748,18 @@ mod tests {
         assert!(graph.is_taxonomy_blocked("SPORTS")); // Case insensitive
         assert!(graph.is_taxonomy_blocked("entertainment"));
         assert!(!graph.is_taxonomy_blocked("macro"));
+
+        // 17 CFR 40.11(a)(1) categories are blocked by default (#29).
+        for t in DEFAULT_BLOCKED_TAXONOMIES_CFTC_40_11 {
+            assert!(graph.is_taxonomy_blocked(t), "{t}");
+        }
+        assert!(graph.is_taxonomy_blocked("terrorism"));
+        assert!(graph.is_taxonomy_blocked("WAR"));
+        // Product-policy defaults are kept.
+        for t in DEFAULT_BLOCKED_TAXONOMIES_PRODUCT {
+            assert!(graph.is_taxonomy_blocked(t), "{t}");
+        }
+        assert_eq!(graph.blocked_taxonomies.len(), 8);
 
         // Check jurisdiction rules
         assert!(graph.get_jurisdiction("US").is_some());

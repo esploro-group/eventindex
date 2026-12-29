@@ -15,7 +15,11 @@ EventIndex treats regulatory alignment as a first-class module. Enterprises cont
 
 ## Policy Graph Controls
 
-- **Hard Blocks:** sports, entertainment, terror, crime, assassination, mass-casualty, lottery, youth-related events.
+- **Hard Blocks:** taxonomies matched exactly and case-insensitively against a surface's taxonomy.
+  - Default policy, from the categories in [17 CFR 40.11(a)(1)](https://www.ecfr.gov/current/title-17/chapter-I/part-40/section-40.11): `terrorism`, `assassination`, `war`, `gaming`.
+  - Default policy, as a product choice not required by 17 CFR 40.11(a)(1): `sports`, `entertainment`, `elections`, `celebrity`.
+  - Added by the sample `eventindex.toml`: `crime`, `mass-casualty`, `lottery`, `youth`.
+  - Activity unlawful under State or Federal law (also in 40.11(a)(1)) is a per-event legal judgement made in EQC review, not a default taxonomy.
 - **Jurisdiction:** hard geofencing for unlicensed retail regions (UK/EU/CA/AU/SG retail) with per-role overrides for regulated institutions.
 - **Role Segmentation:** Tier 1 bona fide hedgers, Tier 2 liquidity providers, Tier 3 read-only observers. Routing, margin, and limits depend on tier.
 - **MNPI Attestations:** Users sign MNPI statements for every event. Violations trigger automatic suspensions and SOC alerts.

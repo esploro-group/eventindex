@@ -29,8 +29,9 @@ Carlo, and Parquet/DuckDB analytics.
 
 EventIndex is built for bona fide hedgers transferring timing risk that
 already sits in their budget. It is not a betting or prediction product;
-sports, entertainment, gaming, elections and celebrity surfaces are blocked
-by the default compliance policy.
+terrorism, assassination, war and gaming surfaces (the categories in
+17 CFR 40.11(a)(1)) and sports, entertainment, elections and celebrity
+surfaces (a product choice) are blocked by the default compliance policy.
 
 ## Quick Links
 
