@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use tracing::info;
 
 // Module exports
+pub mod clusters;
 pub mod scripting;
 pub mod types;
 pub mod validation;
