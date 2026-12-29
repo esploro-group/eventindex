@@ -1,4 +1,7 @@
-//! Offline counterparty concentration screen. A flag calls for review, not a finding.
+//! Experimental research screen for offline counterparty concentration analysis.
+//! The API may change. A flag calls for review and does not establish intent.
+//! Integration with `MarketSurveillance` requires a separate decision.
+
 #[derive(Debug, thiserror::Error)]
 pub enum ScreenError {
     #[error("window must be positive")]

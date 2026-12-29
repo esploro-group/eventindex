@@ -35,8 +35,11 @@ All buyers differ from sellers, so the existing same-ID prerequisite
 cannot fire. Its precision is undefined and recall is zero on this fixture.
 This does not measure its ability to find actual self-trades.
 
-Settings were developed on seeds 0–19. The default run uses seeds
-100–119. Each dealer column counts false positives out of 800 legitimate
+Seeds 0–19 were used to tune the closure settings. Seeds 100–119 (the
+default run) were used to tune the hub heuristic. Of these three sets,
+only seeds 800–819 were held out from both tuning steps.
+
+Each dealer column counts false positives out of 800 legitimate
 dealer trades (20 logs with 40 dealer trades each). The inclusive screen
 counts Review and AmbiguousHub together. Priority counts Review alone.
 
@@ -78,8 +81,7 @@ python3 docs/research/window_check.py
 
 The CSV counts Review only as positive. Deferred positives are included
 in fn. Add deferred_positive to tp and deferred_negative to fp to recover
-the inclusive screen. Seeds 100–119 were used for development of this change.
-Seeds 800–819 repeat the grid with new draws from the same generator.
+the inclusive screen. Both runs use the same generator.
 
 | Seeds | Review TP | Review FP | Deferred planted | Deferred legitimate | Review recall | Inclusive recall |
 |---|---:|---:|---:|---:|---:|---:|
@@ -96,7 +98,7 @@ outside fractions equally. Each column denotes planted share of a log.
 | 5 | 15% | 48.75% | 50% | 0% | 48.75% | 50% |
 | 10 | 0% | 45% | 50% | 0% | 44.65% | 50% |
 
-At 1% share the priority screen recovered no mixed trades in groups of
+On seeds 800–819 at 1% share the priority screen recovered no mixed trades in groups of
 five or ten and no cycle trades in groups of ten. At 5% share it recovered
 some trades in every tested size for both shapes. This is a grid result,
 not an estimated universal cutoff.
