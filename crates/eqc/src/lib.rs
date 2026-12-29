@@ -4,10 +4,12 @@ use eventindex_shared::{HealthStatus, Module};
 use tracing::info;
 
 pub mod process;
+pub mod resolution_risk;
 pub mod storage;
 pub mod types;
 
 pub use process::*;
+pub use resolution_risk::*;
 pub use storage::*;
 pub use types::*;
 

@@ -382,3 +382,18 @@ Every action generates an audit event:
 2. **Apply Stated Criteria**: Use the pre-defined resolution mechanism
 3. **Document Reasoning**: Explain the basis for votes
 4. **Disclose Conflicts**: Recuse if any conflict of interest exists
+
+## Resolution-risk findings
+
+Before approving a surface proposal, reviewers can run `eqc::assess_resolution_risk(&proposal)` (or `assess_resolution_risk_with_config` to customize `min_primary_reliability`, default `80`). The returned `ResolutionRiskReport` assigns an overall level (`High` if any finding is `High`, `Medium` if no finding is `High` and at least one is `Medium`, otherwise `Low`).
+
+| Code | Severity | Meaning |
+|------|----------|---------|
+| `NO_PRIMARY_SOURCE` | `High` | No `DataSource` is marked `is_primary`. |
+| `MULTIPLE_PRIMARY_SOURCES` | `Medium` | More than one `DataSource` is marked `is_primary`. |
+| `SINGLE_SOURCE` | `Medium` | Only one `DataSource` is configured (no backup). |
+| `MANUAL_ONLY` | `High` | `ResolutionMechanism::Manual` with no non-manual `DataSource`. |
+| `NO_ENDPOINT` | `Medium` | A non-manual `DataSource` has no `endpoint` (or a blank one). |
+| `LOW_RELIABILITY` | `Medium` | A primary `DataSource` has `reliability_score` below the configured floor. |
+| `NO_EXPECTED_RESOLUTION` | `High` | `expected_resolution` is `None`. |
+| `EVENT_VS_CONFIRMATION` | `High` | A `DateBased` contract or binary `"by <date>"` contract omits `cutoff_basis` (`EventOccurrence` vs `PublicationTime`). |

@@ -454,6 +454,16 @@ pub enum DataSourceType {
     Manual,
 }
 
+/// Specifies whether a deadline-based contract resolves on when the underlying
+/// event occurred or when it was officially published/confirmed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CutoffBasis {
+    /// Whether the event happened before the cutoff governs, even if confirmed later.
+    EventOccurrence,
+    /// Only official publication or confirmation before the cutoff governs.
+    PublicationTime,
+}
+
 /// Surface proposal submitted for EQC review
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SurfaceProposal {
@@ -471,6 +481,9 @@ pub struct SurfaceProposal {
     pub data_sources: Vec<DataSource>,
     /// Supporting documentation links
     pub documentation: Vec<String>,
+    /// Whether event occurrence time or official publication time governs deadline cutoffs
+    #[serde(default)]
+    pub cutoff_basis: Option<CutoffBasis>,
     /// Submission timestamp
     pub submitted_at: DateTime<Utc>,
     /// Current status
@@ -493,6 +506,7 @@ impl SurfaceProposal {
             manipulation_risk_assessment,
             data_sources,
             documentation: Vec::new(),
+            cutoff_basis: None,
             submitted_at: Utc::now(),
             status: ProposalStatus::Submitted,
         }
@@ -500,6 +514,11 @@ impl SurfaceProposal {
 
     pub fn with_documentation(mut self, docs: Vec<String>) -> Self {
         self.documentation = docs;
+        self
+    }
+
+    pub fn with_cutoff_basis(mut self, cutoff_basis: CutoffBasis) -> Self {
+        self.cutoff_basis = Some(cutoff_basis);
         self
     }
 }
