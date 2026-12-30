@@ -13,6 +13,14 @@ Every path below is in
 
 ## curl
 
+These calls are for a local server started without a key. If the server
+requires one (`EVENTINDEX_API_TOKEN` or `--token-file`, and always in the
+container image), add the header to every call except `/health`:
+
+```bash
+alias curl='curl -H "Authorization: Bearer $EVENTINDEX_API_TOKEN"'
+```
+
 ### Health and discovery
 
 ```bash

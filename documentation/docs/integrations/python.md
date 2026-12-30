@@ -39,6 +39,17 @@ for exposure in client.get_exposures("HEDGE-PHARMA-001"):
 
 Errors raise `EventIndexError` with `.status` and `.body`.
 
+If the server requires an API key, pass it as `token`, or set
+`EVENTINDEX_API_TOKEN`, which the client reads when `token` is not given:
+
+```python
+client = EventIndexClient("http://127.0.0.1:8080", token=os.environ["EVENTINDEX_API_TOKEN"])
+```
+
+A missing or wrong key raises `EventIndexError` with status `401`; a key whose
+role or hedger does not allow the call raises it with `403`. See
+[Authentication](../api/authentication.md).
+
 ## DuckDB and Parquet
 
 ```python

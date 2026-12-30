@@ -242,9 +242,11 @@ decide which feeds it accepts; the other keys are not consumed yet. See
 | `websocket_port` | integer | `8082` |
 | `max_connections` | integer | `1000` |
 | `rate_limit_per_minute` | integer | `1000` |
-| `cors_origins` | list of strings | `["*"]` |
+| `cors_origins` | list of strings | `[]` |
 
-Not used today. To serve the REST API, run `eventindex-api`.
+Not used today. To serve the REST API, run `eventindex-api`; its CORS
+origins and API keys are set with flags and environment variables (see
+[Authentication](../api/authentication.md)).
 
 ### `[modules.audit]`
 

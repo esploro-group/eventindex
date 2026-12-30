@@ -5,7 +5,7 @@
 //! - CRR (Calendar-Risk Reduction) metrics
 //! - Order submission and management
 //! - Real-time updates via WebSocket
-//! - Role-based access control
+//! - Bearer-token authentication and role-based access control
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -22,11 +22,18 @@ pub mod router;
 pub mod types;
 
 pub use analytics_handlers::AnalyticsState;
-pub use auth::{AuthInfo, PermissionRequirement, SessionStore};
+pub use auth::{
+    AuthConfigError, AuthError, AuthInfo, Authenticator, PermissionRequirement, Session,
+    SessionStore, StaticTokens,
+};
 pub use events::{EventCalendar, EventsError, ScheduledEvent};
 pub use handlers::AppState;
 pub use portfolio::{HedgerProfile, PortfolioService};
-pub use router::{create_analytics_router, create_combined_router, create_router, ServerConfig};
+pub use router::{
+    check_bind, create_analytics_router, create_analytics_router_with, create_combined_router,
+    create_combined_router_with, create_router, create_router_with, parse_cors_origin, ApiSecurity,
+    ServerConfig,
+};
 pub use types::*;
 
 /// API Gateway configuration
@@ -43,7 +50,7 @@ pub struct ApiGatewayConfig {
 impl Default for ApiGatewayConfig {
     fn default() -> Self {
         Self {
-            host: "0.0.0.0".to_string(),
+            host: "127.0.0.1".to_string(),
             port: 8080,
             session_timeout_hours: 8,
         }
@@ -166,13 +173,13 @@ mod tests {
     #[test]
     fn test_config_default() {
         let config = ApiGatewayConfig::default();
-        assert_eq!(config.host, "0.0.0.0");
+        assert_eq!(config.host, "127.0.0.1");
         assert_eq!(config.port, 8080);
     }
 
     #[test]
     fn test_bind_addr() {
         let gateway = ApiGateway::new();
-        assert_eq!(gateway.bind_addr(), "0.0.0.0:8080");
+        assert_eq!(gateway.bind_addr(), "127.0.0.1:8080");
     }
 }

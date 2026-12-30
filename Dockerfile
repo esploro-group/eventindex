@@ -46,8 +46,10 @@ ENTRYPOINT ["/usr/local/bin/eventindex-mcp"]
 
 # ---------------------------------------------------------------------------
 # Default image: ghcr.io/esploro-group/eventindex
-#   docker run -p 8080:8080 ghcr.io/esploro-group/eventindex:<tag>
-# Serves the terminal REST API; the orchestrator is available as `eventindex`.
+#   docker run -p 8080:8080 -e EVENTINDEX_API_TOKEN=<key> ghcr.io/esploro-group/eventindex:<tag>
+# Serves the terminal REST API with API-key authentication (every route but
+# /health needs `Authorization: Bearer <key>`); it refuses to start without a
+# key. The orchestrator is available as `eventindex`.
 # ---------------------------------------------------------------------------
 FROM debian:bookworm-slim AS runtime
 
@@ -73,6 +75,9 @@ RUN mkdir -p /app/data && chown -R eventindex:eventindex /app
 USER eventindex
 
 ENV RUST_LOG=info
+# Require an API key: set EVENTINDEX_API_TOKEN (at least 32 characters) or
+# mount a token file and set EVENTINDEX_API_TOKEN_FILE.
+ENV EVENTINDEX_API_AUTH=static-token
 
 # Terminal REST API
 EXPOSE 8080

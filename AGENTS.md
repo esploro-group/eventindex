@@ -56,7 +56,8 @@ MCP examples look there for the binaries; `EVENTINDEX_API_BIN` and
     (`eventindex.toml`) and the feature-flagged module loader.
   - `api-gateway`: the `eventindex-api` binary (axum). Routes in `src/router.rs`,
     handlers in `src/handlers.rs` and `src/analytics_handlers.rs`, demo dataset
-    in `src/portfolio.rs`. `src/auth.rs` exists but is not wired into the router.
+    in `src/portfolio.rs`. Authentication (`src/auth.rs`: `Authenticator`, `StaticTokens`,
+    `SessionStore`) and CORS are applied by `ApiSecurity` in `src/router.rs`.
   - `mcp-server` (package `eventindex-mcp`): stdio MCP server on `rmcp`. All
     tools are in `src/lib.rs`; protocol tests in `tests/mcp_protocol.rs`.
   - `compliance-router`: policy graph (`src/policy.rs`) and pre-trade checker

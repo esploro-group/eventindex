@@ -34,9 +34,22 @@ eventindex-api --port 8081          # or API_PORT=8081
 ```
 
 **Not reachable from another machine or container.** The default bind address
-is `127.0.0.1`. Use `--host 0.0.0.0` (the container image already does), and
-read the warning in [Deployment](deployment.md) first: the API has no
-authentication.
+is `127.0.0.1`. Use `--host 0.0.0.0` (the container image already does) with
+an API key (`EVENTINDEX_API_TOKEN`); see [Authentication](../api/authentication.md).
+
+**`refusing to serve the API without authentication`.** A non-loopback
+`--host` needs an API key. Set `EVENTINDEX_API_TOKEN` or `--token-file`, or
+pass `--insecure-allow-no-auth` only if another layer authenticates every
+request.
+
+**`--auth static-token needs EVENTINDEX_API_TOKEN or --token-file`.** The
+container image requires a key: `docker run -e EVENTINDEX_API_TOKEN=... ...`.
+
+## API returns 401 or 403
+
+`401`: the request has no `Authorization: Bearer <key>` header, or the key is
+not one the server was started with. `403`: the key is valid but its role or
+hedger does not allow the request (orders need `cfo` or `treasury`).
 
 ## API returns 404
 

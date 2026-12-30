@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +21,7 @@ from .models import (
 )
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8080"
+TOKEN_ENV = "EVENTINDEX_API_TOKEN"
 
 
 class EventIndexError(RuntimeError):
@@ -37,6 +39,12 @@ class EventIndexClient:
     >>> client = EventIndexClient("http://127.0.0.1:8080")
     >>> client.health()["status"]
     'healthy'
+
+    `token` is sent as `Authorization: Bearer <token>`. When it is not given,
+    the `EVENTINDEX_API_TOKEN` environment variable is used if set. A server
+    started with `--auth static-token` answers 401 without a valid token and
+    403 when the token's role or hedger does not allow the request; both
+    raise `EventIndexError` with that status.
     """
 
     def __init__(
@@ -50,6 +58,8 @@ class EventIndexClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._headers = {"Accept": "application/json", "User-Agent": user_agent}
+        if token is None:
+            token = os.environ.get(TOKEN_ENV) or None
         if token:
             self._headers["Authorization"] = f"Bearer {token}"
 

@@ -13,6 +13,8 @@ curl -s localhost:8080/api/v1/surfaces
 
 ### Treasury report (`python/treasury_report.py`)
 
+The Python examples send `EVENTINDEX_API_TOKEN` as the API key when it is set, so they work against a server started with a key (for example the container image).
+
 Pulls a hedger's portfolio from `eventindex-api`, summarizes unhedged exposures in DuckDB, and writes Parquet files:
 
 ```bash

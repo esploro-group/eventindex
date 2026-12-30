@@ -18,11 +18,15 @@ Container Registry on pushes to `main` and `v*` tags:
 
 | Image | Dockerfile target | Runs |
 |---|---|---|
-| `ghcr.io/esploro-group/eventindex` | `runtime` | `eventindex-api --host 0.0.0.0 --port 8080` (also contains `eventindex` and `eventindex-mcp`) |
+| `ghcr.io/esploro-group/eventindex` | `runtime` | `eventindex-api --host 0.0.0.0 --port 8080` with `EVENTINDEX_API_AUTH=static-token` (also contains `eventindex` and `eventindex-mcp`) |
 | `ghcr.io/esploro-group/eventindex-mcp` | `mcp` | `eventindex-mcp` over stdio |
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/esploro-group/eventindex:latest
+export EVENTINDEX_API_TOKEN=$(openssl rand -hex 32)
+docker run --rm -p 127.0.0.1:8080:8080 -e EVENTINDEX_API_TOKEN \
+  ghcr.io/esploro-group/eventindex:latest
+curl -s -H "Authorization: Bearer $EVENTINDEX_API_TOKEN" \
+  localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/summary
 ```
 
 !!! note "Images are not public yet"
@@ -31,9 +35,12 @@ docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/esploro-group/eventindex:latest
     from a clone instead: `docker build --target runtime -t eventindex .`
     and run `eventindex` in place of the `ghcr.io/...` name.
 
-The terminal API is unauthenticated and serves an in-memory demo dataset, so
-the example publishes the port on `127.0.0.1` only. The image has a
-`HEALTHCHECK` that calls `GET /health`.
+The image requires an API key: it will not start without `EVENTINDEX_API_TOKEN`
+or a mounted token file named by `EVENTINDEX_API_TOKEN_FILE` (see
+[Authentication](../api/authentication.md)). It serves an in-memory demo
+dataset over plain HTTP, so the example still publishes the port on
+`127.0.0.1` only. The image has a `HEALTHCHECK` that calls `GET /health`,
+which needs no key.
 
 To build the images locally:
 

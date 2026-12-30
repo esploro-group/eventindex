@@ -13,9 +13,9 @@ contract-tested against the axum router, so treat it as the source of truth.
     (`HEDGE-PHARMA-001`), five surfaces and three market snapshots, plus
     simulated price history for the analytics endpoints. `--events` lists the
     events of a [file](../getting-started/configuration.md#events-file) instead
-    of the demo surfaces. It has no
-    authentication (see [Authentication](authentication.md)) and is intended
-    for local or demo use. Order endpoints run the compliance router's
+    of the demo surfaces. With an API key set, every
+    route but `/health` needs `Authorization: Bearer <key>`; without one it
+    binds loopback only (see [Authentication](authentication.md)). Order endpoints run the compliance router's
     pre-trade check and acknowledge orders that pass, but do not route
     anything to a venue.
 
@@ -290,6 +290,12 @@ sample surfaces `FDA-DRUG-001` and `CPI-2024-Q1`; other surfaces have no data.
 
 ## CORS
 
-Both routers apply a permissive CORS layer (any origin, method and header).
-Restrict this, and add authentication, before exposing the API beyond a
-trusted network.
+No cross-origin requests are allowed by default. List the browser origins
+that may call the API with `--cors-origin` (or `EVENTINDEX_API_CORS_ORIGINS`);
+see [Authentication](authentication.md#cors).
+
+## Authentication
+
+With `--auth static-token`, requests without a valid key get `401` and keys
+whose role or hedger does not allow the request get `403`. See
+[Authentication](authentication.md).
