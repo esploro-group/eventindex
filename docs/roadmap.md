@@ -29,8 +29,9 @@ commitment to dates.
 
 - **Persistence for the terminal API.** Serve portfolios, exposures and
   surfaces from the storage layer instead of the in-memory demo dataset.
-- **Authentication and authorisation** for the REST API (it is currently
-  unauthenticated and meant for local use).
+- **Identity-provider authentication** for the REST API. Static API keys
+  with roles and hedger scopes are enforced today; OIDC access tokens are
+  next (#59).
 - **Orchestrator wiring.** Route messages between modules end to end, with
   integration tests that start the orchestrator with several modules enabled.
 - **Real oracle feeds.** Replace stubbed feeds (including the parametric

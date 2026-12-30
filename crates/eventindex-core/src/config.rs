@@ -226,7 +226,7 @@ impl Default for Config {
                     websocket_port: 8082,
                     max_connections: 1000,
                     rate_limit_per_minute: 1000,
-                    cors_origins: vec!["*".to_string()],
+                    cors_origins: Vec::new(),
                 }),
                 audit: Some(AuditConfig {
                     batch_size: 1000,

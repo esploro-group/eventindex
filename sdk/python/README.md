@@ -23,6 +23,8 @@ to_parquet(client, "export/")      # one Parquet file per table
 ```
 
 Start a local server with `cargo run -p api-gateway --bin eventindex-api`.
+If the server requires an API key, pass `token=...` or set
+`EVENTINDEX_API_TOKEN`; the client sends it as `Authorization: Bearer <key>`.
 See the [documentation](https://github.com/esploro-group/eventindex/blob/main/documentation/docs/integrations/python.md) for the full method list.
 
 ## Tests

@@ -30,8 +30,9 @@ binary's (what gets started).
 The terminal REST API library and the `eventindex-api` binary: axum routers
 (`create_router`, `create_analytics_router`, `create_combined_router`),
 `PortfolioService` with the demo dataset, CRR calculations, and analytics
-handlers backed by `analytics::MemoryStore`. It also contains an unwired
-`auth` module (see [Authentication](../api/authentication.md)). Routes are
+handlers backed by `analytics::MemoryStore`. The `auth` module and
+`ApiSecurity` add bearer-token authentication, role checks and CORS (see
+[Authentication](../api/authentication.md)). Routes are
 listed in [REST API](../api/rest-api.md).
 
 ### mcp-server

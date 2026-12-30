@@ -64,8 +64,16 @@ uv run --with ./sdk/python --with duckdb examples/python/treasury_report.py
 ## Docker
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/esploro-group/eventindex:latest
+export EVENTINDEX_API_TOKEN=$(openssl rand -hex 32)
+docker run --rm -p 127.0.0.1:8080:8080 -e EVENTINDEX_API_TOKEN \
+  ghcr.io/esploro-group/eventindex:latest
+curl -s -H "Authorization: Bearer $EVENTINDEX_API_TOKEN" \
+  localhost:8080/api/v1/portfolio/HEDGE-PHARMA-001/summary
 ```
+
+The image requires an API key; every route except `/health` needs it. The
+Python SDK and examples read the same `EVENTINDEX_API_TOKEN` variable. See
+[Authentication](../api/authentication.md).
 
 !!! note "Images are not public yet"
     The ghcr.io packages are still private, so `docker pull` from outside the
