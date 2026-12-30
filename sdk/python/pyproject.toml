@@ -5,7 +5,7 @@ description = "Typed Python client for the EventIndex terminal REST API (event-r
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-authors = [{ name = "Esploro", email = "hello@esploro.group" }]
+authors = [{ name = "Skelf Research Limited", email = "hello@esploro.group" }]
 keywords = ["treasury", "risk", "hedging", "event-risk", "fpa", "eventindex"]
 classifiers = [
   "Development Status :: 3 - Alpha",
