@@ -146,10 +146,12 @@ impl AuditLedger {
         self.last_hash.read().unwrap().clone()
     }
 
-    /// Generate a new signing key
+    /// Generate a new signing key from the operating system's random source.
+    ///
+    /// Panics if the operating system cannot supply random bytes.
     pub fn generate_signing_key() -> SigningKey {
-        use rand::rngs::OsRng;
-        SigningKey::generate(&mut OsRng)
+        use rand::{rand_core::UnwrapErr, rngs::SysRng};
+        SigningKey::generate(&mut UnwrapErr(SysRng))
     }
 
     /// Append an event to the ledger

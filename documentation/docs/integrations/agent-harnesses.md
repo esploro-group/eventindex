@@ -47,7 +47,7 @@ cargo install --locked --git https://github.com/esploro-group/eventindex eventin
 eventindex-mcp --version
 ```
 
-This needs Rust 1.89 or later and a C/C++ toolchain. The MCP server does not link DuckDB, so it
+This needs Rust 1.94 or later and a C/C++ toolchain. The MCP server does not link DuckDB, so it
 builds in a few minutes and puts `eventindex-mcp` in `~/.cargo/bin`. From a clone,
 `cargo install --locked --path crates/mcp-server` does the same.
 

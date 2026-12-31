@@ -4,7 +4,7 @@ use ed25519_dalek::{
     Signature, Signer, SigningKey, Verifier, VerifyingKey, PUBLIC_KEY_LENGTH, SECRET_KEY_LENGTH,
     SIGNATURE_LENGTH,
 };
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use tracing::{debug, warn};
 
 /// Oracle signer for creating and verifying feed signatures
@@ -15,9 +15,12 @@ pub struct OracleSigner {
 }
 
 impl OracleSigner {
-    /// Create a new signer with a random key pair
+    /// Create a new signer with a random key pair from the operating
+    /// system's random source.
+    ///
+    /// Panics if the operating system cannot supply random bytes.
     pub fn new() -> Self {
-        let signing_key = SigningKey::generate(&mut OsRng);
+        let signing_key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let verifying_key = signing_key.verifying_key();
 
         Self {
@@ -378,6 +381,27 @@ mod tests {
         let verification = verify_feed(&feed, Some(&wrong_allowed));
         assert!(!verification.valid_source);
         assert!(!verification.overall_valid);
+    }
+
+    /// RFC 8032 section 7.1, test 1. Ed25519 is deterministic, so feeds signed
+    /// by earlier releases must still verify and match byte for byte.
+    #[test]
+    fn test_rfc8032_known_answer() {
+        let signer = OracleSigner::from_hex(
+            "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+        )
+        .unwrap();
+        assert_eq!(
+            signer.public_key_hex(),
+            "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+        );
+
+        let (signature, public_key) = signer.sign(b"");
+        assert_eq!(
+            hex::encode(&signature),
+            "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+        );
+        assert!(verify_signature(b"", &signature, &public_key).unwrap());
     }
 
     #[test]

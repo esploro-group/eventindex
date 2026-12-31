@@ -108,10 +108,12 @@ impl ReportGenerator {
             query.push_str(&format!(" AND surface_id = {}", param));
         }
         query.push_str(" ORDER BY timestamp DESC");
+        // Only the fixed fragments above are appended; every value is bound.
+        let query = sqlx::AssertSqlSafe(query);
 
         let activities: Vec<ComplianceActivity> = match (activity_type, surface_id) {
             (Some(at), Some(sid)) => {
-                sqlx::query_as(&query)
+                sqlx::query_as(query)
                     .bind(start_date)
                     .bind(end_date)
                     .bind(at.as_str())
@@ -120,7 +122,7 @@ impl ReportGenerator {
                     .await?
             }
             (Some(at), None) => {
-                sqlx::query_as(&query)
+                sqlx::query_as(query)
                     .bind(start_date)
                     .bind(end_date)
                     .bind(at.as_str())
@@ -128,7 +130,7 @@ impl ReportGenerator {
                     .await?
             }
             (None, Some(sid)) => {
-                sqlx::query_as(&query)
+                sqlx::query_as(query)
                     .bind(start_date)
                     .bind(end_date)
                     .bind(sid)
@@ -136,7 +138,7 @@ impl ReportGenerator {
                     .await?
             }
             (None, None) => {
-                sqlx::query_as(&query)
+                sqlx::query_as(query)
                     .bind(start_date)
                     .bind(end_date)
                     .fetch_all(&self.pool)

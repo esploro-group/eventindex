@@ -30,7 +30,7 @@ uv run --no-project --with openapi-spec-validator openapi-spec-validator openapi
 (cd documentation && uv run --no-project --with-requirements requirements.txt mkdocs build --strict)
 ```
 
-Toolchain: stable Rust (CI uses current stable; the README states 1.89+), a
+Toolchain: stable Rust (CI uses current stable; the README states 1.94+), a
 C/C++ toolchain with `cmake` (DuckDB and Lua are compiled from source), and
 [uv](https://docs.astral.sh/uv/) for the Python parts. The first build takes
 several minutes and the debug `target/` directory is several GB; setting

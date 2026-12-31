@@ -12,7 +12,7 @@ Turn calendar risks (an FDA decision window, a CPI print, an FAA certification) 
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-14324f.svg"></a>
   <a href="documentation/docs/index.md"><img alt="Docs" src="https://img.shields.io/badge/docs-MkDocs-b79b52.svg"></a>
   <a href="mcp/server.json"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-14324f.svg"></a>
-  <img alt="Rust 1.89+" src="https://img.shields.io/badge/rust-1.89%2B-14324f.svg">
+  <img alt="Rust 1.94+" src="https://img.shields.io/badge/rust-1.94%2B-14324f.svg">
   <img alt="Status: pre-1.0" src="https://img.shields.io/badge/status-pre--1.0-b79b52.svg">
 </p>
 
@@ -45,7 +45,7 @@ MCP server for AI agents.
 
 ## Quickstart
 
-Needs Rust 1.89+ and a C/C++ toolchain with `cmake`. The first build compiles
+Needs Rust 1.94+ and a C/C++ toolchain with `cmake`. The first build compiles
 every dependency (including DuckDB) and takes several minutes; after that each
 step below runs in seconds.
 
@@ -156,7 +156,7 @@ compliance pre-check of a hedge order, and a hedged vs unhedged budget-at-risk s
 make the agent quote the tool output rather than invent figures.
 
 ```sh
-cargo install --locked --git https://github.com/esploro-group/eventindex eventindex-mcp   # Rust 1.89+; no registry releases
+cargo install --locked --git https://github.com/esploro-group/eventindex eventindex-mcp   # Rust 1.94+; no registry releases
 
 # Claude Code
 claude plugin marketplace add esploro-group/eventindex
