@@ -4,7 +4,7 @@
       "command": "sh",
       "args": [
         "-c",
-        "if ! command -v \"${EVENTINDEX_MCP_BIN:-eventindex-mcp}\" >/dev/null 2>&1; then echo \"eventindex plugin: the eventindex-mcp binary was not found on PATH. Install it with: cargo install --locked --git https://github.com/esploro-group/eventindex eventindex-mcp (needs Rust 1.89+), or set EVENTINDEX_MCP_BIN to its full path, then restart your agent. Setup guide: https://github.com/esploro-group/eventindex/blob/main/documentation/docs/integrations/agent-harnesses.md\" >&2; exit 127; fi; exec \"${EVENTINDEX_MCP_BIN:-eventindex-mcp}\""
+        "if ! command -v \"${EVENTINDEX_MCP_BIN:-eventindex-mcp}\" >/dev/null 2>&1; then echo \"eventindex plugin: the eventindex-mcp binary was not found on PATH. Install it with: cargo install --locked --git https://github.com/esploro-group/eventindex eventindex-mcp (needs Rust 1.94+), or set EVENTINDEX_MCP_BIN to its full path, then restart your agent. Setup guide: https://github.com/esploro-group/eventindex/blob/main/documentation/docs/integrations/agent-harnesses.md\" >&2; exit 127; fi; exec \"${EVENTINDEX_MCP_BIN:-eventindex-mcp}\""
       ]
     }
   }

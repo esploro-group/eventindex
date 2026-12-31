@@ -33,7 +33,7 @@ still settling, and that shapes how contributions are reviewed.
 
 ## Development setup
 
-You need a stable Rust toolchain (1.89+; CI uses current stable) and a C/C++
+You need a stable Rust toolchain (1.94+; CI uses current stable) and a C/C++
 toolchain with `cmake` (DuckDB and Lua are built from source).
 
 ```sh

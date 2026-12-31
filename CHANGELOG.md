@@ -12,6 +12,8 @@
 
 ### Changed
 
+- The minimum supported Rust version is now 1.94 (was 1.89), set as `rust-version` in the workspace so cargo enforces it. `sqlx` is on 0.9 (the dynamically built compliance-activity query is wrapped in `AssertSqlSafe`; every value is still bound), `ed25519-dalek` on 3 and the workspace `rand` on 0.10; keys are now generated from `rand::rngs::SysRng`. Ed25519 keys and signatures are unchanged byte for byte (RFC 8032 known-answer tests added). With the newer lockfile (`libsqlite3-sys` 0.40, no `rsa`, `curve25519-dalek` 5) `cargo audit` passes with no ignored advisories, so `.cargo/audit.toml` no longer ignores RUSTSEC-2023-0071, RUSTSEC-2026-0459 or RUSTSEC-2026-0620 (#7).
+
 - Demo surface ids no longer carry a year, so the sample data does not look out of date: `FDA-APPROVAL-XYZ`, `FED-RATE-MAR`, `CPI-PRINT-Q1`, `EPA-CARBON-RULE` and `FAA-CERT-BOEING`. Requests that use the old ids return 404 (#115).
 - Surveillance: the spoofing, wash-trade and excessive-quoting windows and minimums are fields on `SurveillanceThresholds`; the defaults keep the previous values (#99).
 - With `--events`, `event_set_hash` in `check_order_compliance` and `get_compliance_policy` is the sha256 of the events file, so it changes when an event moves by a few hours (#92).

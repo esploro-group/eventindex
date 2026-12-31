@@ -2,6 +2,7 @@
 name = "eventindex-shared"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 serde.workspace = true
@@ -16,3 +17,6 @@ rand.workspace = true
 bincode.workspace = true
 sled.workspace = true
 sqlx.workspace = true
+
+[dev-dependencies]
+hex.workspace = true

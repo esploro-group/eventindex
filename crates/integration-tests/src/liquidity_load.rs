@@ -127,7 +127,7 @@ impl LoadTestRunner {
     /// Process a single quote request
     fn process_single_request(&mut self) -> bool {
         // Select a random surface and validator
-        let surface_idx = rand::random::<usize>() % self.fixture.num_surfaces;
+        let surface_idx = rand::random_range(0..self.fixture.num_surfaces);
 
         // Generate a synthetic quote
         let quote = self.generate_synthetic_quote(surface_idx);

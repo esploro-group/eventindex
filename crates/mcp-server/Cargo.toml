@@ -3,6 +3,7 @@ name = "eventindex-mcp"
 description = "Model Context Protocol (MCP) server for EventIndex: event-risk surfaces, hedger portfolios, compliance pre-checks and hedge scenario simulation"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true

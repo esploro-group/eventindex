@@ -27,6 +27,8 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+# sqlx 0.9 needs Rust 1.94. Keep README.md, CONTRIBUTING.md and AGENTS.md in step.
+rust-version = "1.94"
 authors = ["EventIndex Team"]
 license = "MIT"
 repository = "https://github.com/esploro-group/eventindex"
@@ -53,11 +55,11 @@ duckdb = { version = "1.20001", features = ["bundled", "parquet"] }
 parquet = "60"
 arrow-array = "60"
 arrow-schema = "60"
-sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json"] }
 
 # Cryptography
-ed25519-dalek = { version = "2.0", features = ["rand_core"] }
-rand = "0.8"
+ed25519-dalek = { version = "3", features = ["rand_core"] }
+rand = "0.10"
 sha2 = "0.10"
 
 # Archives
