@@ -1347,9 +1347,12 @@ dependencies = [
  "rand 0.10.5",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sled",
  "sqlx",
+ "tempfile",
  "thiserror 1.0.69",
+ "tracing",
  "uuid",
 ]
 

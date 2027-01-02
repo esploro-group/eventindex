@@ -23,6 +23,9 @@ snapshot_interval_secs = 3600
 parquet_export_path = "./data/exports"
 
 [crypto]
+# One Ed25519 signing key per domain (<domain>.key, mode 0600) plus its public
+# key history (<domain>.public.json). Created on first start; see
+# `eventindex keys rotate` and `eventindex keys export-public`.
 keystore_path = "./keys"
 
 [modules.market_engine]

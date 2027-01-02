@@ -46,7 +46,12 @@ pub struct StorageConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CryptoConfig {
-    pub key_derivation_seed: Option<String>, // Hex encoded seed
+    /// Deprecated: hex seed for deterministic keys. Keeps the root secret in
+    /// the configuration file; use the keystore, or
+    /// `EVENTINDEX_KEY_DERIVATION_SEED` for tests.
+    pub key_derivation_seed: Option<String>,
+    /// Directory holding one signing key and one public key history per
+    /// domain (see `eventindex_shared::FileKeyStore`).
     pub keystore_path: String,
     pub rotate_keys_interval_hours: Option<u64>,
 }
@@ -296,7 +301,10 @@ impl Config {
         // Create necessary directories
         std::fs::create_dir_all(&self.storage.sled_path)?;
         std::fs::create_dir_all(&self.storage.parquet_export_path)?;
-        std::fs::create_dir_all(&self.crypto.keystore_path)?;
+        // The keystore directory is created (mode 0700) when keys are loaded.
+        if self.crypto.keystore_path.trim().is_empty() {
+            return Err(anyhow!("[crypto].keystore_path cannot be empty"));
+        }
 
         if let Some(reporting_config) = &self.modules.reporting {
             std::fs::create_dir_all(&reporting_config.output_path)?;

@@ -64,7 +64,10 @@ caller supplies. The compliance policy is `PolicyGraph::new()` plus any
 
 1. Parse flags and load `eventindex.toml` (writing a default file if it is
    missing), then validate it.
-2. Build the Ed25519 `KeyManager`, from `crypto.key_derivation_seed` if set.
+2. Build the Ed25519 `KeyManager` from the keystore in `crypto.keystore_path`
+   (creating and writing each domain's first key), or from
+   `EVENTINDEX_KEY_DERIVATION_SEED` if set. Any keystore error stops
+   start-up.
 3. For each name in `--features` that was compiled in, construct the module.
    `market-engine` receives `[modules.market_engine]`; `compliance-router`
    receives a policy extended with `blocked_taxonomies` and

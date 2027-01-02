@@ -144,12 +144,17 @@ pub fn derive_keypair_from_seed(domain: &str, seed: &[u8]) -> Result<EventIndexK
 }
 
 /// Key management for different domains
+///
+/// Each domain has one signing key and, when loaded from a
+/// [`KeyStore`](crate::keystore::KeyStore), the verify-only public keys it
+/// replaced.
 #[derive(Debug, Clone)]
 pub struct KeyManager {
     market_keypair: EventIndexKeypair,
     oracle_keypair: EventIndexKeypair,
     audit_keypair: EventIndexKeypair,
     compliance_keypair: EventIndexKeypair,
+    retired: std::collections::HashMap<String, Vec<VerifyingKey>>,
 }
 
 impl KeyManager {
@@ -160,7 +165,40 @@ impl KeyManager {
             oracle_keypair: EventIndexKeypair::new("oracle"),
             audit_keypair: EventIndexKeypair::new("audit"),
             compliance_keypair: EventIndexKeypair::new("compliance"),
+            retired: Default::default(),
         }
+    }
+
+    /// Load (or, for a domain with no keys yet, create and persist) the
+    /// keys of every domain in [`KEY_DOMAINS`](crate::keystore::KEY_DOMAINS).
+    pub fn from_keystore(store: &dyn crate::keystore::KeyStore) -> Result<Self> {
+        let load = |domain: &str| -> Result<(EventIndexKeypair, Vec<VerifyingKey>)> {
+            let keys = store
+                .load_or_create(domain)
+                .map_err(|e| anyhow!("loading '{}' signing key: {:#}", domain, e))?;
+            let retired = keys.retired_verifying_keys()?;
+            Ok((keys.current, retired))
+        };
+        let (market_keypair, market_retired) = load("market")?;
+        let (oracle_keypair, oracle_retired) = load("oracle")?;
+        let (audit_keypair, audit_retired) = load("audit")?;
+        let (compliance_keypair, compliance_retired) = load("compliance")?;
+        let retired = [
+            ("market", market_retired),
+            ("oracle", oracle_retired),
+            ("audit", audit_retired),
+            ("compliance", compliance_retired),
+        ]
+        .into_iter()
+        .map(|(domain, keys)| (domain.to_string(), keys))
+        .collect();
+        Ok(Self {
+            market_keypair,
+            oracle_keypair,
+            audit_keypair,
+            compliance_keypair,
+            retired,
+        })
     }
 
     /// Create key manager from seed (for deterministic deployment)
@@ -174,6 +212,7 @@ impl KeyManager {
             oracle_keypair: derive_keypair_from_seed("oracle", &seed[32..64])?,
             audit_keypair: derive_keypair_from_seed("audit", &seed[64..96])?,
             compliance_keypair: derive_keypair_from_seed("compliance", &seed[96..128])?,
+            retired: Default::default(),
         })
     }
 
@@ -194,10 +233,37 @@ impl KeyManager {
         Ok(keypair.sign(data))
     }
 
-    /// Verify signature with domain-specific key
+    /// Public keys the domain used before its current key, oldest first.
+    /// They verify earlier signatures but never sign.
+    pub fn retired_verifying_keys(&self, domain: &str) -> Result<&[VerifyingKey]> {
+        self.get_keypair(domain)?;
+        Ok(self.retired.get(domain).map(Vec::as_slice).unwrap_or(&[]))
+    }
+
+    /// The current public key and the retired ones: the keys whose
+    /// signatures are accepted for this domain.
+    pub fn trusted_verifying_keys(&self, domain: &str) -> Result<Vec<VerifyingKey>> {
+        let mut keys = vec![self.get_keypair(domain)?.verifying_key];
+        keys.extend_from_slice(self.retired_verifying_keys(domain)?);
+        Ok(keys)
+    }
+
+    /// Verify a signature against the domain's current key or, for records
+    /// signed before a rotation, one of its retired keys.
     pub fn verify(&self, domain: &str, data: &[u8], signature: &Signature) -> Result<()> {
         let keypair = self.get_keypair(domain)?;
-        keypair.verify(data, signature)
+        if keypair.verify(data, signature).is_ok() {
+            return Ok(());
+        }
+        for key in self.retired_verifying_keys(domain)? {
+            if key.verify(data, signature).is_ok() {
+                return Ok(());
+            }
+        }
+        Err(anyhow!(
+            "Signature verification failed for domain {}",
+            domain
+        ))
     }
 }
 
@@ -268,6 +334,44 @@ mod tests {
         let a = EventIndexKeypair::new("test");
         let b = EventIndexKeypair::new("test");
         assert_ne!(a.secret_key_bytes(), b.secret_key_bytes());
+    }
+
+    #[test]
+    fn test_key_manager_from_keystore_reuses_keys_and_verifies_after_rotation() {
+        use crate::keystore::{FileKeyStore, KeyStore};
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileKeyStore::open(dir.path()).unwrap();
+
+        let first = KeyManager::from_keystore(&store).unwrap();
+        let again = KeyManager::from_keystore(&store).unwrap();
+        for domain in crate::keystore::KEY_DOMAINS {
+            assert_eq!(
+                first.get_keypair(domain).unwrap().secret_key_bytes(),
+                again.get_keypair(domain).unwrap().secret_key_bytes()
+            );
+        }
+        let signature = first.sign("audit", b"before").unwrap();
+
+        store.rotate("audit").unwrap();
+        let rotated = KeyManager::from_keystore(&store).unwrap();
+        assert_ne!(
+            rotated.get_keypair("audit").unwrap().public_key_bytes(),
+            first.get_keypair("audit").unwrap().public_key_bytes()
+        );
+        assert_eq!(
+            rotated.retired_verifying_keys("audit").unwrap(),
+            &[first.get_keypair("audit").unwrap().verifying_key]
+        );
+        assert_eq!(rotated.trusted_verifying_keys("audit").unwrap().len(), 2);
+        rotated.verify("audit", b"before", &signature).unwrap();
+        assert!(rotated.verify("audit", b"changed", &signature).is_err());
+        // Retired keys are per domain.
+        assert!(rotated.verify("oracle", b"before", &signature).is_err());
+        // Other domains are untouched.
+        assert_eq!(
+            rotated.get_keypair("oracle").unwrap().public_key_bytes(),
+            first.get_keypair("oracle").unwrap().public_key_bytes()
+        );
     }
 
     #[test]

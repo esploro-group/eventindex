@@ -99,9 +99,10 @@ section is optional, but if present all of its keys are required.
 On load the orchestrator checks that `system.api_port` and
 `system.metrics_port` are non-zero, `messaging.control_endpoint` and
 `storage.sled_path` are non-empty, and every `blocked_jurisdictions` entry is
-a valid code. It then creates the `sled_path`, `parquet_export_path`,
-`keystore_path` and (if `[modules.reporting]` is present) `output_path`
-directories.
+a valid code and `crypto.keystore_path` is non-empty. It then creates the
+`sled_path`, `parquet_export_path` and (if `[modules.reporting]` is present)
+`output_path` directories. The keystore directory is created, mode `0700`,
+when the signing keys are loaded (see [Signing keys](#signing-keys)).
 
 !!! note "Many keys are not consumed yet"
     The schema is ahead of the implementation. The "Used today" column marks
@@ -152,13 +153,57 @@ in-process channels.
 
 | Key | Type | Example | Used today |
 |---|---|---|---|
-| `key_derivation_seed` | hex string, optional | | yes: seeds the Ed25519 `KeyManager`; if absent a random key is generated at startup |
-| `keystore_path` | string | `"./keys"` | directory created |
+| `keystore_path` | string | `"./keys"` | yes: the signing keys are loaded from, and on first start written to, this directory |
+| `key_derivation_seed` | hex string, optional | | deprecated: derives all keys from a 128-byte seed instead of using the keystore |
 | `rotate_keys_interval_hours` | integer, optional | | |
 
-!!! warning
-    Keep `key_derivation_seed` out of version control. Generate one with
-    `openssl rand -hex 32`.
+#### Signing keys
+
+The orchestrator signs with one Ed25519 key per domain: `market`, `oracle`,
+`audit` and `compliance`. They live in `keystore_path`:
+
+| File | Contents | Mode |
+|---|---|---|
+| `<domain>.key` | the current private key (JSON, hex) | `0600` |
+| `<domain>.public.json` | every public key the domain has had, oldest first; the last one is current | `0644` |
+
+On the first start each domain gets a new key, written to disk before
+anything is signed with it. Later starts load the same keys, so records
+signed in one run verify against the same signer in the next. Start-up
+stops with an error, and never falls back to a new in-memory key, if a
+private key file can be read or written by the group or others
+(`chmod 600` it), cannot be parsed, does not match the current public key,
+or is missing while its public key file exists. Key ids are the first 8
+bytes of SHA-256 over the public key, in hex; start-up logs them, and never
+logs private keys.
+
+```bash
+# Replace the audit key. The old public key is kept, verify-only, with a
+# signature by the old key naming the new one. Restart the orchestrator to
+# sign with the new key.
+eventindex -c eventindex.toml keys rotate --domain audit
+
+# Every current and retired public key as JSON, for auditors and for the
+# oracle's publisher_keys. Reads only the .public.json files.
+eventindex -c eventindex.toml keys export-public --output public-keys.json
+```
+
+The audit module signs with the `audit` key and also trusts the audit keys
+retired by earlier rotations, so events written before a rotation still
+verify. Keep the `.public.json` files, or an export, for as long as the
+records they verify (the audit retention default is seven years).
+
+Back up the keystore directory, keep it out of version control (the
+repository's `.gitignore` excludes `/keys/`), and treat a key file on disk as
+suitable for local use and single hosts only. For production, hardware-backed
+or managed key storage (PKCS#11, a cloud KMS) is the intended path; it is not
+implemented yet.
+
+For tests and throwaway environments, `EVENTINDEX_KEY_DERIVATION_SEED` (hex,
+at least 128 bytes, for example `openssl rand -hex 128`) derives all keys
+from a seed and skips the keystore. `[crypto].key_derivation_seed` does the
+same from the file, logs a deprecation warning, and keeps the root secret
+next to ordinary settings: do not use it.
 
 ### `[modules.market_engine]`
 
