@@ -314,7 +314,7 @@ impl ModuleRegistry {
         config: std::sync::Arc<crate::config::Config>,
         key_manager: std::sync::Arc<eventindex_shared::KeyManager>,
     ) -> Result<Box<dyn Module>> {
-        Ok(SharedModuleAdapter::boxed(audit::Audit::new()))
+        Ok(SharedModuleAdapter::boxed(build_audit(&key_manager)?))
     }
 
     #[cfg(feature = "reporting")]
@@ -325,6 +325,16 @@ impl ModuleRegistry {
     ) -> Result<Box<dyn Module>> {
         Ok(SharedModuleAdapter::boxed(reporting::ReportingModule::new()))
     }
+}
+
+/// The audit module signs with the `audit` key and also trusts the audit
+/// keys retired by earlier rotations.
+#[cfg(feature = "audit")]
+fn build_audit(key_manager: &eventindex_shared::KeyManager) -> Result<audit::Audit> {
+    let keypair = key_manager.get_keypair("audit")?;
+    Ok(audit::Audit::new()
+        .with_signing_key(keypair.signing_key.clone())
+        .with_trusted_keys(key_manager.retired_verifying_keys("audit")?.iter().copied()))
 }
 
 /// Mock module for testing

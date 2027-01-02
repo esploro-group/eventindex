@@ -44,7 +44,8 @@ commitment to dates.
 
 ## Ongoing
 
-- **Security:** key rotation, hardware-backed key storage, dependency audits
+- **Security:** hardware-backed key storage (keys persist in a file keystore
+  with rotation and public-key export today), dependency audits
   (`cargo audit` runs weekly in CI).
 - **Compliance:** policy graph hot reload from configuration, MNPI audit
   trails.

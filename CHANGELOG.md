@@ -4,6 +4,7 @@
 
 ### Added
 
+- Persistent signing keys. The orchestrator loads one Ed25519 key per domain from `[crypto].keystore_path` (`<domain>.key`, mode `0600`, plus a `<domain>.public.json` key history), creating and writing each domain's first key before signing with it, so restarts reuse the same keys. Start-up fails, with no fallback to an in-memory key, if a key file is readable by the group or others, cannot be parsed, does not match its public key, or is missing while its public keys exist. `eventindex keys rotate --domain <domain>` replaces a key and keeps the old public key verify-only, with a signature by the old key naming the new one; `KeyManager::verify` and the audit module accept retired keys, so audit events written before a rotation still verify. `eventindex keys export-public` writes every current and retired public key as JSON without reading private keys. Library: `KeyStore`, `FileKeyStore`, `PublicKeyRecord`, `key_id` and `KeyManager::from_keystore` in `eventindex-shared`. `[crypto].key_derivation_seed` is deprecated; `EVENTINDEX_KEY_DERIVATION_SEED` replaces it for tests (#20).
 - Resolution-source risk assessment for surface proposals, reporting risk level and findings (#100).
 - Research: offline counterparty concentration screen (`liquidity::clusters`) and its synthetic evaluation (#103).
 - `check_event_window` MCP tool: the scheduled events in the `--events` file that affect an asset in a UTC time window, with no hedger or attestation input (#92).

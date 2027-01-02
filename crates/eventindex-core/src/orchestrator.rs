@@ -6,6 +6,7 @@ use tokio::time::{interval, Duration};
 use tracing::{debug, error, info, warn};
 
 use crate::config::Config;
+use crate::keys;
 use crate::modules::{Module, ModuleMessage, ModuleRegistry, ModuleStatus};
 use eventindex_shared::KeyManager;
 
@@ -36,14 +37,11 @@ impl Orchestrator {
             enabled_features
         );
 
-        // Initialize key manager
-        let key_manager = if let Some(seed_hex) = &config.crypto.key_derivation_seed {
-            let seed = hex::decode(seed_hex)
-                .map_err(|e| anyhow!("Failed to decode key derivation seed: {}", e))?;
-            Arc::new(KeyManager::from_seed(&seed)?)
-        } else {
-            Arc::new(KeyManager::new())
-        };
+        // Signing keys: from the keystore, or from a seed for tests. A
+        // keystore error stops start-up rather than signing with a fresh key.
+        let (key_manager, _) =
+            keys::load_key_manager(&config.crypto, std::env::var(keys::SEED_ENV).ok())?;
+        let key_manager = Arc::new(key_manager);
 
         // Initialize message bus
         let (control_tx, control_rx) = mpsc::channel(1000);
@@ -376,6 +374,12 @@ impl Orchestrator {
         status
     }
 
+    /// The signing keys modules were given.
+    #[allow(dead_code)]
+    pub fn key_manager(&self) -> &Arc<KeyManager> {
+        &self.key_manager
+    }
+
     /// Gracefully shutdown the orchestrator
     #[allow(dead_code)]
     pub async fn shutdown(&self) -> Result<()> {
@@ -390,22 +394,54 @@ mod tests {
     use super::*;
     use crate::config::Config;
 
+    fn test_config(dir: &tempfile::TempDir) -> Config {
+        let mut config = Config::default();
+        config.crypto.keystore_path = dir.path().join("keys").to_string_lossy().into_owned();
+        config
+    }
+
     #[tokio::test]
     async fn test_orchestrator_initialization() {
-        let config = Config::default();
+        let dir = tempfile::tempdir().unwrap();
         let features = vec!["orchestrator".to_string()];
 
-        let orchestrator = Orchestrator::new(config, features).await;
+        let orchestrator = Orchestrator::new(test_config(&dir), features).await;
         assert!(orchestrator.is_ok());
     }
 
     #[tokio::test]
     async fn test_health_check() {
-        let config = Config::default();
+        let dir = tempfile::tempdir().unwrap();
         let features = vec!["orchestrator".to_string()];
 
-        let orchestrator = Orchestrator::new(config, features).await.unwrap();
+        let orchestrator = Orchestrator::new(test_config(&dir), features)
+            .await
+            .unwrap();
         let status = orchestrator.get_module_status().await;
         assert!(status.is_empty()); // No modules enabled except orchestrator
+    }
+
+    #[tokio::test]
+    async fn restart_with_same_keystore_reuses_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let features = vec!["orchestrator".to_string()];
+        let first = Orchestrator::new(test_config(&dir), features.clone())
+            .await
+            .unwrap();
+        let first_keys = first.key_manager().clone();
+        drop(first);
+        let second = Orchestrator::new(test_config(&dir), features)
+            .await
+            .unwrap();
+        for domain in eventindex_shared::KEY_DOMAINS {
+            assert_eq!(
+                first_keys.get_keypair(domain).unwrap().public_key_bytes(),
+                second
+                    .key_manager()
+                    .get_keypair(domain)
+                    .unwrap()
+                    .public_key_bytes()
+            );
+        }
     }
 }

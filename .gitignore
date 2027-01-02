@@ -14,5 +14,6 @@ sdk/python/uv.lock
 
 # Local data / exports
 /data/
+/keys/
 eventindex-export/
 documentation/site/
